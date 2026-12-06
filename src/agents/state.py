@@ -8,11 +8,16 @@ from typing import Any, NotRequired, TypedDict
 
 
 class EvalScores(TypedDict):
-    """RAGAS-style scores attached to a brief by EvalNode."""
+    """Scores attached to a brief by EvalNode.
 
-    faithfulness: float
-    relevance: float
-    citation_recall: float
+    A None score means "not computed" (e.g. RAGAS hasn't run, or the metric is
+    undefined for this brief), never "scored zero".
+    """
+
+    faithfulness: float | None  # RAGAS; None until the RAGAS step exists
+    relevance: float | None  # RAGAS; None until the RAGAS step exists
+    citation_validity: float | None  # citation resolution rate (offline)
+    citation_coverage: float | None  # share of claims with a valid citation
 
 
 class SignalScoutState(TypedDict):

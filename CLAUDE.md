@@ -87,15 +87,17 @@ evaluates every brief with RAGAS scores.
   - Produced (`NotRequired`): `cik`, `raw_file_path` (IngestNode);
     `processed_file_path`, `chunk_count` (AnalysisNode); `brief`,
     `retrieved_chunks` (BriefNode); `eval_scores` (EvalNode). `eval_scores` is
-    an `EvalScores` TypedDict: `faithfulness`, `relevance`, `citation_recall`.
+    an `EvalScores` TypedDict: `faithfulness`, `relevance`, `citation_validity`,
+    `citation_coverage` (all `float | None`; see Phase 7 part 1).
 - **Nodes** (`src/agents/nodes.py`), each returns only the fields it produces:
   - `ingest_node` — resolve CIK, select the 8-K matching `filing_date` (else
     most recent, with a warning), download exactly one filing.
   - `analysis_node` — clean → chunk → `create_collection` (if missing) →
     `index_filing`; produces `processed_file_path` + `chunk_count`.
-  - `brief_node` — **stub pending Phase 6**: placeholder brief, empty
+  - `brief_node` — calls `generate_brief` (Phase 6); produces `brief` +
     `retrieved_chunks`.
-  - `eval_node` — **stub pending Phase 7**: zeroed RAGAS scores.
+  - `eval_node` — offline citation metrics (Phase 7 part 1); RAGAS fields
+    stay `None` until the RAGAS step lands.
 - **Graph** (`src/agents/graph.py`): fixed linear sequence
   `ingest → analysis → brief → eval`. Entry point
   `run_pipeline(ticker, filing_date, collection_name)` seeds the three inputs,
@@ -128,6 +130,30 @@ evaluates every brief with RAGAS scores.
 - **`retrieved_chunks`** (passed through state to the eval node) is the numbered
   chunk list the brief was grounded in — the contexts Phase 7's RAGAS harness
   scores against.
+
+## Phase 7 (part 1) outputs: offline citation eval
+
+- **`compute_offline_scores(brief, retrieved_chunks)`**
+  (`src/evals/citation_metrics.py`) is what `eval_node` calls. It needs no LLM
+  and no network, and returns `EvalScores`.
+- **Citation resolution rate** (field `citation_validity`): valid citations ÷
+  all citations originally made. "Valid" means the id is a `citation_id` in
+  `retrieved_chunks`. The invalid count is
+  `max(ids on claims not in retrieved_chunks, ids in citation_warnings)`, so a
+  validated brief (bad ids moved to warnings) and an unvalidated brief (bad ids
+  still on the claims) are scored the same way.
+- **Citation coverage** (field `citation_coverage`): share of `key_findings` +
+  `risks` claims with at least one valid citation.
+- **`None` means not computed, never zero.** `faithfulness` and `relevance` stay
+  `None` until RAGAS runs. Resolution rate is `None` when the brief cites
+  nothing; coverage is `None` when it has no claims (e.g. the empty-filing
+  placeholder brief). Logs print `None` as `n/a`.
+- **Brief-side validation** (`brief_generator.py`): after parsing, citation ids
+  that aren't in the retrieved set are removed from each claim and recorded in
+  `brief["citation_warnings"]` (`{section, index, invalid_citations,
+  unsupported}`), and claims left with no valid citation get
+  `"unsupported": true`. A `max_tokens` or `refusal` stop raises
+  `RuntimeError` before parsing. Tickers are uppercased.
 
 ## Rules
 

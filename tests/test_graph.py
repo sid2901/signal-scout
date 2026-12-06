@@ -110,21 +110,31 @@ def test_brief_node_returns_brief_and_retrieved_chunks(monkeypatch):
 
 
 def test_eval_node_returns_eval_scores():
-    """eval_node (stub) produces exactly eval_scores.
+    """eval_node produces exactly eval_scores with the four EvalScores keys.
 
-    Why: the final node must always emit the eval_scores key so the completed
-    state is well-formed for consumers.
+    Why: the final node must always emit a well-formed eval_scores so the
+    completed state is usable by consumers.
     """
     state = {
         "ticker": "AAPL",
         "filing_date": "2026-04-30",
         "collection_name": "earnings",
-        "brief": {},
-        "retrieved_chunks": [],
+        "brief": {
+            "key_findings": [{"text": "Revenue grew [1].", "citations": [1]}],
+            "risks": [],
+            "citation_warnings": [],
+        },
+        "retrieved_chunks": [{"citation_id": 1, "text": "chunk"}],
     }
     result = nodes.eval_node(state)
 
     assert set(result) == {"eval_scores"}
+    assert set(result["eval_scores"]) == {
+        "faithfulness",
+        "relevance",
+        "citation_validity",
+        "citation_coverage",
+    }
 
 
 def test_run_pipeline_returns_full_state(monkeypatch):
@@ -152,9 +162,10 @@ def test_run_pipeline_returns_full_state(monkeypatch):
         "eval_node",
         lambda state: {
             "eval_scores": {
-                "faithfulness": 0.0,
-                "relevance": 0.0,
-                "citation_recall": 0.0,
+                "faithfulness": None,
+                "relevance": None,
+                "citation_validity": 1.0,
+                "citation_coverage": 1.0,
             }
         },
     )

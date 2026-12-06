@@ -11,6 +11,7 @@ from pathlib import Path
 
 from src.agents.brief_generator import generate_brief
 from src.agents.state import SignalScoutState
+from src.evals.citation_metrics import compute_offline_scores
 from src.pipeline.edgar_client import (
     download_filing_for,
     find_recent_filings,
@@ -104,16 +105,30 @@ def brief_node(state: SignalScoutState):
     return {"brief": brief, "retrieved_chunks": retrieved_chunks}
 
 
-def eval_node(state: SignalScoutState):
-    """Score the brief with RAGAS metrics (Phase 7 stub).
+def _fmt_score(score):
+    """Format a score for logging: two decimals, or "n/a" when None.
 
-    Why: in Phase 7 this will compute faithfulness/relevance/citation_recall
-    with RAGAS; for now it returns zeroed placeholders so the graph completes.
+    Why: None means "not computed", and printing it as n/a keeps it from being
+    read as a zero.
     """
-    print("[EvalNode] (stub) Scoring brief...")
-    eval_scores = {
-        "faithfulness": 0.0,
-        "relevance": 0.0,
-        "citation_recall": 0.0,
-    }
+    return "n/a" if score is None else f"{score:.2f}"
+
+
+def eval_node(state: SignalScoutState):
+    """Score the brief with offline citation metrics.
+
+    Computes the citation resolution rate (citation_validity) and
+    citation_coverage from the brief and the chunks it was grounded in.
+    faithfulness and relevance stay None until the RAGAS step is added.
+
+    Why: every run gets a cheap, deterministic grounding check now, without
+    zeroed placeholders that look like real failing scores.
+    """
+    print("[EvalNode] Scoring brief (offline citation metrics)...")
+    eval_scores = compute_offline_scores(state["brief"], state["retrieved_chunks"])
+    print(
+        "[EvalNode] citation resolution rate="
+        f"{_fmt_score(eval_scores['citation_validity'])}, "
+        f"citation coverage={_fmt_score(eval_scores['citation_coverage'])}"
+    )
     return {"eval_scores": eval_scores}
