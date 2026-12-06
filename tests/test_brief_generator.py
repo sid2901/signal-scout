@@ -110,6 +110,7 @@ def test_generate_brief_empty_retrieval_skips_llm(monkeypatch):
     assert chunks == []
     assert brief["sources"] == []
     assert brief["field_warnings"] == []
+    assert brief["style_warnings"] == []
     assert set(BRIEF_PAYLOAD) <= set(brief)
 
 
@@ -369,3 +370,49 @@ def test_generate_brief_leading_marker_leaves_no_leading_space(monkeypatch):
     assert brief["field_warnings"] == [
         {"field": "headline", "stripped_markers": [17]}
     ]
+
+
+# Style lint tests (banned causal/characterizing phrases).
+
+
+def test_generate_brief_records_banned_phrase_hits(monkeypatch):
+    """Banned phrases in free-text fields and claims land in style_warnings.
+
+    Covers a free-text field (index None), a claim (with its index), and a
+    capitalized match. Text is flagged but left unchanged.
+
+    Why: the prompt forbids added causes and characterizations, so any that
+    slip through must be visible for review.
+    """
+    payload = dict(
+        BRIEF_PAYLOAD,
+        headline="Fueled by iPhone, revenue grew.",
+        summary="Revenue rose, driven by Services [1].",
+        risks=[{"text": "Margins rebounded [2].", "citations": [2]}],
+    )
+    _patch_generation(monkeypatch, payload)
+
+    brief, _ = brief_generator.generate_brief("AAPL", "2026-04-30", "earnings")
+
+    assert brief["style_warnings"] == [
+        {"field": "headline", "index": None, "phrase": "fueled"},
+        {"field": "summary", "index": None, "phrase": "driven by"},
+        {"field": "risks", "index": 0, "phrase": "rebounded"},
+    ]
+    assert brief["headline"] == "Fueled by iPhone, revenue grew."
+
+
+def test_generate_brief_clean_text_has_empty_style_warnings(monkeypatch):
+    """A brief with no banned phrases gets style_warnings == [].
+
+    Also checks whole-word matching: "refueled" does not hit "fueled".
+
+    Why: consumers rely on the key always existing, and the lint must not
+    flag words that only contain a banned phrase.
+    """
+    payload = dict(BRIEF_PAYLOAD, summary="The company refueled its buyback [1].")
+    _patch_generation(monkeypatch, payload)
+
+    brief, _ = brief_generator.generate_brief("AAPL", "2026-04-30", "earnings")
+
+    assert brief["style_warnings"] == []

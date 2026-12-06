@@ -162,6 +162,14 @@ evaluates every brief with RAGAS scores.
   recorded in `brief["field_warnings"]` as `{field, stripped_markers}`. The
   list is always present and empty when clean. It doesn't feed the citation
   metrics.
+- **Style lint:** the prompt forbids causes, trends, and characterizations
+  that no cited excerpt uses (in every field, including headline, summary, and
+  sentiment_overview), and asks for an `inference:` prefix on inferences.
+  `_lint_style` scans all text fields and claims for `BANNED_PHRASES`
+  ("driven by", "rebounded", "reflecting", "fueled"; whole word, any case) and
+  records hits in `brief["style_warnings"]` as `{field, index, phrase}`, with
+  `index` None for free-text fields. It flags but never edits text, and the
+  list is always present.
 
 ## Streamlit app
 

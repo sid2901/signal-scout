@@ -100,7 +100,12 @@ SYSTEM_PROMPT = (
     "ONLY in the numbered source excerpts provided; never invent figures or "
     "facts. Cite each claim with the bracketed source numbers it comes from "
     "(e.g. [1] or [2][5]). If the excerpts do not support a section, say so "
-    "plainly rather than speculating."
+    "plainly rather than speculating. State only what the excerpts say. Do "
+    "not add causes, trends, or characterizations (such as \"driven by\", "
+    "\"rebounded\", \"reflecting\", or \"could pressure margins\") unless a "
+    "cited excerpt uses them. If you infer something, write \"inference:\" "
+    "before it. These rules apply to the headline, summary, and "
+    "sentiment_overview as well as to key findings and risks."
 )
 
 
@@ -182,6 +187,7 @@ def _empty_brief(ticker, filing_date):
         "sources": [],
         "citation_warnings": [],
         "field_warnings": [],
+        "style_warnings": [],
     }
 
 
@@ -211,6 +217,15 @@ CITED_SECTIONS = ("key_findings", "risks")
 # Free-text brief fields with no citations list; only their inline [n]
 # markers are checked.
 TEXT_FIELDS = ("headline", "summary", "sentiment_overview")
+
+# Causal/characterizing phrases the prompt forbids unless an excerpt uses them.
+# Matched case-insensitively as whole words, so "Fueled" hits but "refueled"
+# does not.
+BANNED_PHRASES = ("driven by", "rebounded", "reflecting", "fueled")
+BANNED_PHRASE_PATTERNS = [
+    (phrase, re.compile(rf"\b{re.escape(phrase)}\b", re.IGNORECASE))
+    for phrase in BANNED_PHRASES
+]
 
 # An inline citation marker like "[3]", plus any whitespace before it, so
 # stripping a marker doesn't leave a double space or a space before ".".
@@ -321,6 +336,37 @@ def _validate_text_fields(brief, valid_ids):
     brief["field_warnings"] = warnings
 
 
+def _find_banned_phrases(text):
+    """Return the BANNED_PHRASES that occur in text, in BANNED_PHRASES order.
+
+    Why: one place defines how a phrase matches (whole word, any case), so
+    every field is linted the same way.
+    """
+    return [phrase for phrase, pattern in BANNED_PHRASE_PATTERNS if pattern.search(text)]
+
+
+def _lint_style(brief):
+    """Record banned-phrase hits in brief["style_warnings"].
+
+    Scans the free-text fields and every claim in the cited sections. Each hit
+    is {field, index, phrase}, with index None for free-text fields. The list
+    is always set, and empty when clean. Text is flagged, not changed.
+
+    Why: the prompt forbids added causes and characterizations, but the model
+    may still use them; flagging hits lets a reader (or a later eval) check
+    them against the cited excerpts.
+    """
+    warnings = []
+    for field in TEXT_FIELDS:
+        for phrase in _find_banned_phrases(brief[field]):
+            warnings.append({"field": field, "index": None, "phrase": phrase})
+    for section in CITED_SECTIONS:
+        for index, claim in enumerate(brief[section]):
+            for phrase in _find_banned_phrases(claim["text"]):
+                warnings.append({"field": section, "index": index, "phrase": phrase})
+    brief["style_warnings"] = warnings
+
+
 def generate_brief(ticker, filing_date, collection_name):
     """Generate a cited intelligence brief for one filing.
 
@@ -360,6 +406,7 @@ def generate_brief(ticker, filing_date, collection_name):
     valid_ids = {chunk["citation_id"] for chunk in chunks}
     _validate_citations(brief, valid_ids)
     _validate_text_fields(brief, valid_ids)
+    _lint_style(brief)
 
     brief["ticker"] = ticker
     brief["filing_date"] = filing_date
