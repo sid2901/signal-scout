@@ -1,0 +1,211 @@
+{
+  "_comment": "Sample fixture for app.py. Brief text is hand-written, not model output; it is shown in its post-validation state. sources are the real retrieved chunks for this filing, text copied verbatim from data/processed/AAPL_2026-04-30_0000320193-26-000011.txt. eval_scores were computed with compute_offline_scores on this brief.",
+  "brief": {
+    "headline": "Apple posts a record March quarter: revenue up 17% to $111.2B, diluted EPS up 22% to $2.01.",
+    "summary": "Apple reported fiscal Q2 2026 revenue of $111.2 billion and diluted EPS of $2.01, both March quarter records, with iPhone and Services setting records and every geographic segment growing by double digits. The board raised the quarterly dividend 4% to $0.27 and authorized up to $100 billion in additional buybacks.",
+    "key_findings": [
+      {
+        "text": "Revenue reached $111.2 billion, up 17 percent year over year, and diluted EPS was $2.01, up 22 percent [1][7].",
+        "citations": [
+          1,
+          7
+        ]
+      },
+      {
+        "text": "iPhone revenue was $56,994 million versus $46,841 million a year earlier, a March quarter record [1][8].",
+        "citations": [
+          1,
+          8
+        ]
+      },
+      {
+        "text": "Services revenue reached an all-time high of $30,976 million, up from $26,645 million [1][5].",
+        "citations": [
+          1,
+          5
+        ]
+      },
+      {
+        "text": "Greater China was the fastest-growing segment, with net sales of $20,497 million versus $16,002 million [7][8].",
+        "citations": [
+          7,
+          8
+        ]
+      },
+      {
+        "text": "Gross margin was $54,781 million on total net sales of $111,184 million [5].",
+        "citations": [
+          5
+        ]
+      },
+      {
+        "text": "The board raised the quarterly dividend 4 percent to $0.27 per share and authorized up to $100 billion in additional share repurchases [2].",
+        "citations": [
+          2
+        ]
+      }
+    ],
+    "sentiment_overview": "Positive. Both management-commentary excerpts are labelled positive by FinBERT, and the financial tables read as neutral. The one negative label falls on the financing cash-flow table, which reflects buybacks and debt repayment rather than operating weakness.",
+    "risks": [
+      {
+        "text": "The cautionary statement names global and regional economic conditions, trade disputes, geopolitical tensions, and reliance on third parties for components and manufacturing [4].",
+        "citations": [
+          4
+        ]
+      },
+      {
+        "text": "Research and development expense rose to $11,419 million from $8,550 million, about 34 percent, outpacing revenue growth [6].",
+        "citations": [
+          6
+        ]
+      },
+      {
+        "text": "Share repurchases over six months were $36,989 million, down from $49,504 million a year earlier [12].",
+        "citations": [
+          12
+        ]
+      },
+      {
+        "text": "The release gives no revenue or margin guidance for the June quarter.",
+        "citations": [],
+        "unsupported": true
+      }
+    ],
+    "citation_warnings": [
+      {
+        "section": "key_findings",
+        "index": 4,
+        "invalid_citations": [
+          14
+        ],
+        "stripped_markers": [
+          14
+        ],
+        "unsupported": false
+      },
+      {
+        "section": "risks",
+        "index": 2,
+        "invalid_citations": [],
+        "stripped_markers": [
+          16
+        ],
+        "unsupported": false
+      },
+      {
+        "section": "risks",
+        "index": 3,
+        "invalid_citations": [],
+        "stripped_markers": [],
+        "unsupported": true
+      }
+    ],
+    "ticker": "AAPL",
+    "filing_date": "2026-04-30",
+    "model": "sample-fixture",
+    "sources": [
+      {
+        "id": 1,
+        "chunk_index": 0,
+        "text": "Apple reports second quarter results\nMarch quarter records for total company revenue, iPhone revenue, and EPS\nServices revenue reaches new all-time high\nCUPERTINO, CALIFORNIA — Apple\n®\ntoday announced financial results for its fiscal 2026 second quarter ended March 28, 2026. The Company posted quarterly revenue of $111.2 billion, up 17 percent year over year. Diluted earnings per share was $2.01, up 22 percent year over year.\n“Today Apple is proud to report our best March quarter ever, with revenue of $111.2 billion and double-digit growth across every geographic segment,” said Tim Cook, Apple’s CEO. “iPhone achieved a March quarter revenue record, fueled by such extraordinary demand for the iPhone 17 lineup. During the quarter, Services achieved yet another all-time record, and we were excited to introduce remarkable new products to our strongest lineup ever. That included the addition of the iPhone 17e and the M4-powered iPad Air, along with the launch of MacBook Neo, which is captivating customers all around the world.”\n“Our strong business performance during the March",
+        "sentiment_label": "positive",
+        "risk_label": "revenue growth",
+        "score": 0.3215
+      },
+      {
+        "id": 2,
+        "chunk_index": 1,
+        "text": " new products to our strongest lineup ever. That included the addition of the iPhone 17e and the M4-powered iPad Air, along with the launch of MacBook Neo, which is captivating customers all around the world.”\n“Our strong business performance during the March quarter generated over $28 billion in operating cash flow and drove new March quarter records for both operating cash flow and EPS,” said Kevan Parekh, Apple’s CFO. “Continued strong customer demand for our products and services once again helped us achieve a new all-time high for our installed base of active devices across all major product categories and geographic segments.”\nApple’s board of directors has declared a cash dividend of $0.27 per share of the Company’s common stock, an increase of 4 percent. The dividend is payable on May 14, 2026, to shareholders of record as of the close of business on May 11, 2026. The board of directors has also authorized an additional program to repurchase up to $100 billion of the Company’s common stock.\nApple will provide live streaming of its Q2 2026 financial results conference call beginning at 2",
+        "sentiment_label": "positive",
+        "risk_label": "guidance",
+        "score": 0.4462
+      },
+      {
+        "id": 3,
+        "chunk_index": 2,
+        "text": ", 2026. The board of directors has also authorized an additional program to repurchase up to $100 billion of the Company’s common stock.\nApple will provide live streaming of its Q2 2026 financial results conference call beginning at 2:00 p.m. PT on April 30, 2026, at apple.com/investor/earnings-call. The webcast will be available for replay for approximately two weeks thereafter.\nApple periodically provides information for investors on its corporate website, apple.com, and its investor relations website, investor.apple.com. This includes press releases and other information about financial performance, reports filed or furnished with the SEC, information on corporate governance, and details related to its annual meeting of shareholders.\nThis press release contains forward-looking statements, within the meaning of the Private Securities Litigation Reform Act of 1995. These forward-looking statements include without limitation those about the Company’s plan for return of capital, payment of the Company’s quarterly dividend and future business plans. These statements involve risks and uncertainties, and actual results may differ materially from any future results expressed or implied by the forward-looking statements. Risks",
+        "sentiment_label": "neutral",
+        "risk_label": "guidance",
+        "score": 0.408
+      },
+      {
+        "id": 4,
+        "chunk_index": 3,
+        "text": " about the Company’s plan for return of capital, payment of the Company’s quarterly dividend and future business plans. These statements involve risks and uncertainties, and actual results may differ materially from any future results expressed or implied by the forward-looking statements. Risks and uncertainties include without limitation: effects of global and regional economic conditions, including as a result of government policies, trade and other international disputes, geopolitical tensions, conflict, terrorism, natural disasters, and public health issues; risks relating to the design, manufacture, introduction, and transition of products and services in highly competitive and rapidly changing markets, including from reliance on third parties for components, technology, manufacturing, applications, services, support, and content; risks relating to information technology system failures, network disruptions, and failure to protect, loss of, or unauthorized access to, or release of, data; and effects of unfavorable legal proceedings, government investigations, and complex and changing laws and regulations. More information on these risks and other potential factors that could affect the Company’s business, reputation, results of operations, financial condition, and stock price is included in the Company’s filings with the SEC, including in the",
+        "sentiment_label": "neutral",
+        "risk_label": "competition",
+        "score": 0.4069
+      },
+      {
+        "id": 5,
+        "chunk_index": 6,
+        "text": " trademarks of their respective owners.\nApple Inc.\nCONDENSED CONSOLIDATED STATEMENTS OF OPERATIONS (Unaudited)\n(In millions, except number of shares, which are reflected in thousands, and per-share amounts)\nThree Months Ended\nSix Months Ended\nMarch 28,\n2026\nMarch 29,\n2025\nMarch 28,\n2026\nMarch 29,\n2025\nNet sales:\nProducts\n$\n80,208\n$\n68,714\n$\n193,951\n$\n166,674\nServices\n30,976\n26,645\n60,989\n52,985\nTotal net sales\n(1)\n111,184\n95,359\n254,940\n219,659\nCost of sales:\nProducts\n49,179\n44,030\n116,657\n103,477\nServices\n7,224\n6,462\n14,271\n13,040\nTotal cost of sales\n56,403\n50,492\n130,928\n116,517\nGross margin\n54,781\n44,867\n124,012\n103,142\nOperating expenses:\n",
+        "sentiment_label": "neutral",
+        "risk_label": "revenue growth",
+        "score": 0.4391
+      },
+      {
+        "id": 6,
+        "chunk_index": 7,
+        "text": "271\n13,040\nTotal cost of sales\n56,403\n50,492\n130,928\n116,517\nGross margin\n54,781\n44,867\n124,012\n103,142\nOperating expenses:\nResearch and development\n11,419\n8,550\n22,306\n16,818\nSelling, general and administrative\n7,477\n6,728\n14,969\n13,903\nTotal operating expenses\n18,896\n15,278\n37,275\n30,721\nOperating income\n35,885\n29,589\n86,737\n72,421\nOther income/(expense), net\n(52)\n(279)\n98\n(527)\nIncome before provision for income taxes\n35,833\n29,310\n86,835\n71,894\nProvision for income taxes\n6,255\n4,530\n15,160\n10,784\nNet income\n$\n29,578\n$\n24,780\n$\n71,675\n$\n61,110\nEarnings per share:\nBasic\n$\n2.02\n",
+        "sentiment_label": "neutral",
+        "risk_label": "revenue growth",
+        "score": 0.5425
+      },
+      {
+        "id": 7,
+        "chunk_index": 8,
+        "text": ",255\n4,530\n15,160\n10,784\nNet income\n$\n29,578\n$\n24,780\n$\n71,675\n$\n61,110\nEarnings per share:\nBasic\n$\n2.02\n$\n1.65\n$\n4.87\n$\n4.06\nDiluted\n$\n2.01\n$\n1.65\n$\n4.85\n$\n4.05\nShares used in computing earnings per share:\nBasic\n14,673,278\n14,994,082\n14,710,718\n15,037,903\nDiluted\n14,725,873\n15,056,133\n14,768,115\n15,103,499\n(1)\nNet sales by reportable segment:\nAmericas\n$\n45,093\n$\n40,315\n$\n103,622\n$\n92,963\nEurope\n28,055\n24,454\n66,201\n58,315\nGreater China\n20,497\n16,002\n46,023\n34,515\nJapan\n8,401\n7,298",
+        "sentiment_label": "neutral",
+        "risk_label": "revenue growth",
+        "score": 0.554
+      },
+      {
+        "id": 8,
+        "chunk_index": 9,
+        "text": "92,963\nEurope\n28,055\n24,454\n66,201\n58,315\nGreater China\n20,497\n16,002\n46,023\n34,515\nJapan\n8,401\n7,298\n17,814\n16,285\nRest of Asia Pacific\n9,138\n7,290\n21,280\n17,581\nTotal net sales\n$\n111,184\n$\n95,359\n$\n254,940\n$\n219,659\n(1)\nNet sales by category:\niPhone\n$\n56,994\n$\n46,841\n$\n142,263\n$\n115,979\nMac\n8,399\n7,949\n16,785\n16,936\niPad\n6,914\n6,402\n15,509\n14,490\nWearables, Home and Accessories\n7,901\n7,522\n19,394\n19,269\nServices\n30,976\n26,645\n60,989\n52,985\nTotal net sales\n$\n111,184\n$\n95,359\n$\n254,940",
+        "sentiment_label": "neutral",
+        "risk_label": "revenue growth",
+        "score": 0.1623
+      },
+      {
+        "id": 9,
+        "chunk_index": 11,
+        "text": "Other current assets\n15,349\n14,585\nTotal current assets\n144,114\n147,957\nNon-current assets:\nMarketable securities\n78,088\n77,723\nProperty, plant and equipment, net\n50,116\n49,834\nIntangible assets, net\n21,334\n11,093\nOther non-current assets\n77,430\n72,634\nTotal non-current assets\n226,968\n211,284\nTotal assets\n$\n371,082\n$\n359,241\nLIABILITIES AND SHAREHOLDERS’ EQUITY:\nCurrent liabilities:\nAccounts payable\n$\n57,349\n$\n69,860\nOther current liabilities\n57,654\n66,387\nDeferred revenue\n9,331\n9,055\nCommercial paper\n1,997\n7,979\nTerm debt\n8,310\n12,350\nTotal current liabilities\n134,641\n165,631\nNon-current liabilities:\nTerm debt\n74,404\n78,328\nOther non-current liabilities\n55,546\n41,549\nTotal non-current liabilities\n129,",
+        "sentiment_label": "neutral",
+        "risk_label": "guidance",
+        "score": 0.4399
+      },
+      {
+        "id": 10,
+        "chunk_index": 12,
+        "text": ",350\nTotal current liabilities\n134,641\n165,631\nNon-current liabilities:\nTerm debt\n74,404\n78,328\nOther non-current liabilities\n55,546\n41,549\nTotal non-current liabilities\n129,950\n119,877\nTotal liabilities\n264,591\n285,508\nCommitments and contingencies\nShareholders’ equity:\nCommon stock and additional paid-in capital, $0.00001 par value: 50,400,000 shares authorized; 14,667,688 and 14,773,260 shares issued and outstanding, respectively\n99,507\n93,568\nRetained earnings/(Accumulated deficit)\n12,359\n(14,264)\nAccumulated other comprehensive loss\n(5,375)\n(5,571)\nTotal shareholders’ equity\n106,491\n73,733\nTotal liabilities and shareholders’ equity\n$\n371,082\n$\n359,241\nApple Inc.\nCONDENSED CONSOLIDATED STATEMENTS OF CASH FLOWS (Unaudited)\n(In millions)\nSix Months Ended\nMarch 28,\n202",
+        "sentiment_label": "neutral",
+        "risk_label": "guidance",
+        "score": 0.4577
+      },
+      {
+        "id": 11,
+        "chunk_index": 13,
+        "text": " liabilities and shareholders’ equity\n$\n371,082\n$\n359,241\nApple Inc.\nCONDENSED CONSOLIDATED STATEMENTS OF CASH FLOWS (Unaudited)\n(In millions)\nSix Months Ended\nMarch 28,\n2026\nMarch 29,\n2025\nCash, cash equivalents, and restricted cash and cash equivalents, beginning balances\n$\n35,934\n$\n29,943\nOperating activities:\nNet income\n71,675\n61,110\nAdjustments to reconcile net income to cash generated by operating activities:\nDepreciation and amortization\n6,653\n5,741\nShare-based compensation expense\n7,122\n6,512\nOther\n(1,717)\n(2,217)\nChanges in operating assets and liabilities:\nAccounts receivable, net\n9,295\n7,266\nVendor non-trade receivables\n10,008\n9,171\nInventories\n(1,084)\n858\nOther current and non-current assets\n(14,329)\n(4,371)\nAccounts payable\n(12,297)\n(14,604)\nOther current",
+        "sentiment_label": "neutral",
+        "risk_label": "guidance",
+        "score": 0.4428
+      },
+      {
+        "id": 12,
+        "chunk_index": 15,
+        "text": "12,709\nFinancing activities:\nPayments for taxes related to net share settlement of equity awards\n(3,252)\n(3,205)\nPayments for dividends and dividend equivalents\n(7,743)\n(7,614)\nRepurchases of common stock\n(36,989)\n(49,504)\nRepayments of term debt\n(7,914)\n(4,009)\nRepayments of commercial paper, net\n(5,911)\n(3,968)\nOther\n(126)\n(77)\nCash used in financing activities\n(61,935)\n(68,377)\nIncrease/(Decrease) in cash, cash equivalents, and restricted cash and cash equivalents\n9,638\n(1,781)\nCash, cash equivalents, and restricted cash and cash equivalents, ending balances\n$\n45,572\n$\n28,162\nSupplemental cash flow disclosure:\nCash paid for income taxes, net\n$\n20,397\n$\n31,683",
+        "sentiment_label": "negative",
+        "risk_label": "guidance",
+        "score": 0.5134
+      }
+    ]
+  },
+  "eval_scores": {
+    "faithfulness": null,
+    "relevance": null,
+    "citation_validity": 0.9285714285714286,
+    "citation_coverage": 0.9
+  }
+}

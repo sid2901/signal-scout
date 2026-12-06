@@ -11,3 +11,4 @@ qdrant-client==1.18.0
 tiktoken==0.13.0
 langgraph==1.2.6
 anthropic==2.17.0
+streamlit==1.68.0
