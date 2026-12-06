@@ -12,6 +12,7 @@ retrieved_chunks the brief was grounded in.
 
 import json
 import os
+import re
 
 import anthropic
 from dotenv import load_dotenv
@@ -206,6 +207,10 @@ def _format_sources(chunks):
 # Brief sections whose claims carry citation lists that must be validated.
 CITED_SECTIONS = ("key_findings", "risks")
 
+# An inline citation marker like "[3]", plus any whitespace before it, so
+# stripping a marker doesn't leave a double space or a space before ".".
+CITATION_MARKER = re.compile(r"\s*\[(\d+)\]")
+
 
 def _check_stop_reason(response):
     """Raise RuntimeError if the response did not finish normally.
@@ -223,11 +228,34 @@ def _check_stop_reason(response):
         raise RuntimeError("Model refused to generate the brief (stop_reason=refusal).")
 
 
-def _validate_claim(claim, valid_ids):
-    """Strip invalid citation ids from one claim in place.
+def _strip_invalid_markers(text, valid_ids):
+    """Remove inline [n] markers whose n is not a valid citation id.
 
-    Returns (invalid_ids, unsupported): the ids removed, and whether the claim
-    is left with no valid citation. Sets claim["unsupported"] = True in that case.
+    Returns (cleaned_text, stripped_ids), with stripped_ids in text order.
+    Valid markers are left exactly as written.
+
+    Why: cleaning the citations list alone would leave a dangling [17] in the
+    text, pointing readers at a source that doesn't exist.
+    """
+    stripped = []
+
+    def _replace(match):
+        citation_id = int(match.group(1))
+        if citation_id in valid_ids:
+            return match.group(0)
+        stripped.append(citation_id)
+        return ""
+
+    return CITATION_MARKER.sub(_replace, text), stripped
+
+
+def _validate_claim(claim, valid_ids):
+    """Strip invalid citation ids from one claim's list and text, in place.
+
+    Returns (invalid_ids, stripped_markers, unsupported): ids removed from the
+    citations list, ids whose [n] markers were removed from the text, and
+    whether the claim is left with no valid citation. Sets
+    claim["unsupported"] = True in that case.
 
     Why: a citation that points at no retrieved chunk can't be traced to a
     source, and a claim with no valid citation is ungrounded, so readers and
@@ -235,17 +263,19 @@ def _validate_claim(claim, valid_ids):
     """
     invalid = [c for c in claim["citations"] if c not in valid_ids]
     claim["citations"] = [c for c in claim["citations"] if c in valid_ids]
+    claim["text"], stripped = _strip_invalid_markers(claim["text"], valid_ids)
     unsupported = not claim["citations"]
     if unsupported:
         claim["unsupported"] = True
-    return invalid, unsupported
+    return invalid, stripped, unsupported
 
 
 def _validate_citations(brief, valid_ids):
     """Validate every cited claim and record problems in citation_warnings.
 
-    Each warning is {section, index, invalid_citations, unsupported}, emitted
-    for any claim that lost ids or has no valid citation left.
+    Each warning is {section, index, invalid_citations, stripped_markers,
+    unsupported}, emitted for any claim that lost ids from its list or text,
+    or has no valid citation left.
 
     Why: the model can cite numbers that weren't in the context; checking
     after generation guarantees every surviving [n] resolves to a source.
@@ -253,13 +283,14 @@ def _validate_citations(brief, valid_ids):
     warnings = []
     for section in CITED_SECTIONS:
         for index, claim in enumerate(brief[section]):
-            invalid, unsupported = _validate_claim(claim, valid_ids)
-            if invalid or unsupported:
+            invalid, stripped, unsupported = _validate_claim(claim, valid_ids)
+            if invalid or stripped or unsupported:
                 warnings.append(
                     {
                         "section": section,
                         "index": index,
                         "invalid_citations": invalid,
+                        "stripped_markers": stripped,
                         "unsupported": unsupported,
                     }
                 )

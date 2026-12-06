@@ -20,7 +20,7 @@ evaluates every brief with RAGAS scores.
 - **Task queue:** Celery + Redis
 - **Evals:** RAGAS + LangSmith
 - **API:** FastAPI
-- **Frontend:** React
+- **Frontend:** Streamlit (local; React only if a hosted version is built later)
 
 ## Folder Structure
 
@@ -32,8 +32,9 @@ evaluates every brief with RAGAS scores.
 
 ## Project Phase
 
-- **Current phase:** Phase 6 — Brief generation
-- **Next phase:** Phase 7 — RAGAS evaluation
+- **Current phase:** Phase 7 part 1 done (offline citation eval); live LLM
+  call and RAGAS pending API credits
+- **Next phase:** inline [n] marker fix, Streamlit app, then RAGAS
 
 ## Phase 2 outputs
 
@@ -149,9 +150,11 @@ evaluates every brief with RAGAS scores.
   nothing; coverage is `None` when it has no claims (e.g. the empty-filing
   placeholder brief). Logs print `None` as `n/a`.
 - **Brief-side validation** (`brief_generator.py`): after parsing, citation ids
-  that aren't in the retrieved set are removed from each claim and recorded in
+  that aren't in the retrieved set are removed from each claim's `citations`
+  list, and their inline `[n]` markers are removed from the claim `text` (valid
+  markers are kept, so `[2][17]` becomes `[2]`). Both are recorded in
   `brief["citation_warnings"]` (`{section, index, invalid_citations,
-  unsupported}`), and claims left with no valid citation get
+  stripped_markers, unsupported}`), and claims left with no valid citation get
   `"unsupported": true`. A `max_tokens` or `refusal` stop raises
   `RuntimeError` before parsing. Tickers are uppercased.
 

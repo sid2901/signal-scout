@@ -169,12 +169,14 @@ def test_generate_brief_removes_and_warns_on_invalid_citation(monkeypatch):
 
     claim = brief["key_findings"][0]
     assert claim["citations"] == [1]
+    assert claim["text"] == "Revenue grew [1]."
     assert "unsupported" not in claim
     assert brief["citation_warnings"] == [
         {
             "section": "key_findings",
             "index": 0,
             "invalid_citations": [9],
+            "stripped_markers": [9],
             "unsupported": False,
         }
     ]
@@ -196,8 +198,15 @@ def test_generate_brief_flags_claim_with_no_valid_citations(monkeypatch):
     claim = brief["risks"][0]
     assert claim["citations"] == []
     assert claim["unsupported"] is True
+    assert claim["text"] == "Tariffs."
     assert brief["citation_warnings"] == [
-        {"section": "risks", "index": 0, "invalid_citations": [7], "unsupported": True}
+        {
+            "section": "risks",
+            "index": 0,
+            "invalid_citations": [7],
+            "stripped_markers": [7],
+            "unsupported": True,
+        }
     ]
 
 
@@ -241,3 +250,67 @@ def test_generate_brief_uppercases_ticker(monkeypatch):
 
     assert set(seen) == {"AAPL"}
     assert brief["ticker"] == "AAPL"
+
+
+# Marker tests use valid ids {1, 2}: _patch_generation retrieves two chunks.
+
+
+def test_generate_brief_strips_fake_marker_from_text(monkeypatch):
+    """A fake [17] in the claim text is removed and recorded.
+
+    Why: a dangling [17] would point readers at a source that doesn't exist,
+    even after the citations list is cleaned.
+    """
+    payload = dict(
+        BRIEF_PAYLOAD,
+        key_findings=[{"text": "Margins expanded [17].", "citations": [1]}],
+    )
+    _patch_generation(monkeypatch, payload)
+
+    brief, _ = brief_generator.generate_brief("AAPL", "2026-04-30", "earnings")
+
+    assert brief["key_findings"][0]["text"] == "Margins expanded."
+    (warning,) = brief["citation_warnings"]
+    assert warning["stripped_markers"] == [17]
+    assert warning["invalid_citations"] == []
+    assert warning["unsupported"] is False
+
+
+def test_generate_brief_keeps_valid_marker_in_text(monkeypatch):
+    """A valid [2] marker survives untouched and raises no warning.
+
+    Why: stripping must only remove bad markers, never real citations.
+    """
+    payload = dict(
+        BRIEF_PAYLOAD,
+        key_findings=[{"text": "Services hit a record [2].", "citations": [2]}],
+        risks=[],
+    )
+    _patch_generation(monkeypatch, payload)
+
+    brief, _ = brief_generator.generate_brief("AAPL", "2026-04-30", "earnings")
+
+    assert brief["key_findings"][0]["text"] == "Services hit a record [2]."
+    assert brief["citation_warnings"] == []
+
+
+def test_generate_brief_reduces_mixed_markers_to_valid_ones(monkeypatch):
+    """Adjacent markers [2][17] become just [2].
+
+    Why: the model often stacks citations; only the invalid one may go.
+    """
+    payload = dict(
+        BRIEF_PAYLOAD,
+        key_findings=[{"text": "EPS rose [2][17].", "citations": [2, 17]}],
+        risks=[],
+    )
+    _patch_generation(monkeypatch, payload)
+
+    brief, _ = brief_generator.generate_brief("AAPL", "2026-04-30", "earnings")
+
+    claim = brief["key_findings"][0]
+    assert claim["text"] == "EPS rose [2]."
+    assert claim["citations"] == [2]
+    (warning,) = brief["citation_warnings"]
+    assert warning["stripped_markers"] == [17]
+    assert warning["invalid_citations"] == [17]
