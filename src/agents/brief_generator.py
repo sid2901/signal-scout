@@ -181,6 +181,7 @@ def _empty_brief(ticker, filing_date):
         "risks": [],
         "sources": [],
         "citation_warnings": [],
+        "field_warnings": [],
     }
 
 
@@ -207,6 +208,10 @@ def _format_sources(chunks):
 # Brief sections whose claims carry citation lists that must be validated.
 CITED_SECTIONS = ("key_findings", "risks")
 
+# Free-text brief fields with no citations list; only their inline [n]
+# markers are checked.
+TEXT_FIELDS = ("headline", "summary", "sentiment_overview")
+
 # An inline citation marker like "[3]", plus any whitespace before it, so
 # stripping a marker doesn't leave a double space or a space before ".".
 CITATION_MARKER = re.compile(r"\s*\[(\d+)\]")
@@ -232,7 +237,8 @@ def _strip_invalid_markers(text, valid_ids):
     """Remove inline [n] markers whose n is not a valid citation id.
 
     Returns (cleaned_text, stripped_ids), with stripped_ids in text order.
-    Valid markers are left exactly as written.
+    Valid markers are left exactly as written; the result is strip()ped so a
+    removed leading marker doesn't leave a leading space.
 
     Why: cleaning the citations list alone would leave a dangling [17] in the
     text, pointing readers at a source that doesn't exist.
@@ -246,7 +252,7 @@ def _strip_invalid_markers(text, valid_ids):
         stripped.append(citation_id)
         return ""
 
-    return CITATION_MARKER.sub(_replace, text), stripped
+    return CITATION_MARKER.sub(_replace, text).strip(), stripped
 
 
 def _validate_claim(claim, valid_ids):
@@ -297,6 +303,24 @@ def _validate_citations(brief, valid_ids):
     brief["citation_warnings"] = warnings
 
 
+def _validate_text_fields(brief, valid_ids):
+    """Strip invalid [n] markers from the free-text fields, in place.
+
+    Records each affected field in brief["field_warnings"] as {field,
+    stripped_markers}; the list is always set, and empty when clean.
+
+    Why: the headline, summary, and sentiment overview can cite sources
+    inline too, and a bad marker there misleads readers just as much as one
+    in a claim.
+    """
+    warnings = []
+    for field in TEXT_FIELDS:
+        brief[field], stripped = _strip_invalid_markers(brief[field], valid_ids)
+        if stripped:
+            warnings.append({"field": field, "stripped_markers": stripped})
+    brief["field_warnings"] = warnings
+
+
 def generate_brief(ticker, filing_date, collection_name):
     """Generate a cited intelligence brief for one filing.
 
@@ -333,7 +357,9 @@ def generate_brief(ticker, filing_date, collection_name):
     # On a normal stop, structured outputs guarantee schema-valid JSON.
     text = next(block.text for block in response.content if block.type == "text")
     brief = json.loads(text)
-    _validate_citations(brief, {chunk["citation_id"] for chunk in chunks})
+    valid_ids = {chunk["citation_id"] for chunk in chunks}
+    _validate_citations(brief, valid_ids)
+    _validate_text_fields(brief, valid_ids)
 
     brief["ticker"] = ticker
     brief["filing_date"] = filing_date

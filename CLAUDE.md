@@ -157,6 +157,11 @@ evaluates every brief with RAGAS scores.
   stripped_markers, unsupported}`), and claims left with no valid citation get
   `"unsupported": true`. A `max_tokens` or `refusal` stop raises
   `RuntimeError` before parsing. Tickers are uppercased.
+- **Free-text fields:** invalid `[n]` markers are also removed from `headline`,
+  `summary`, and `sentiment_overview` (cleaned text is `strip()`ped) and
+  recorded in `brief["field_warnings"]` as `{field, stripped_markers}`. The
+  list is always present and empty when clean. It doesn't feed the citation
+  metrics.
 
 ## Streamlit app
 

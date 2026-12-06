@@ -109,6 +109,7 @@ def test_generate_brief_empty_retrieval_skips_llm(monkeypatch):
 
     assert chunks == []
     assert brief["sources"] == []
+    assert brief["field_warnings"] == []
     assert set(BRIEF_PAYLOAD) <= set(brief)
 
 
@@ -314,3 +315,57 @@ def test_generate_brief_reduces_mixed_markers_to_valid_ones(monkeypatch):
     (warning,) = brief["citation_warnings"]
     assert warning["stripped_markers"] == [17]
     assert warning["invalid_citations"] == [17]
+
+
+# Free-text field tests: valid ids are {1, 2} (see _patch_generation).
+
+
+def test_generate_brief_strips_fake_marker_from_summary(monkeypatch):
+    """A fake [17] in the summary is removed and recorded in field_warnings.
+
+    Why: free-text fields can cite inline too, and a dangling [17] there
+    points readers at a source that doesn't exist.
+    """
+    _patch_generation(
+        monkeypatch, dict(BRIEF_PAYLOAD, summary="Revenue rose sharply [17].")
+    )
+
+    brief, _ = brief_generator.generate_brief("AAPL", "2026-04-30", "earnings")
+
+    assert brief["summary"] == "Revenue rose sharply."
+    assert brief["field_warnings"] == [
+        {"field": "summary", "stripped_markers": [17]}
+    ]
+
+
+def test_generate_brief_keeps_valid_marker_in_summary(monkeypatch):
+    """A valid [2] in the summary survives and field_warnings stays empty.
+
+    Why: only bad markers may be removed, and the key is always present.
+    """
+    _patch_generation(
+        monkeypatch, dict(BRIEF_PAYLOAD, summary="Revenue rose sharply [2].")
+    )
+
+    brief, _ = brief_generator.generate_brief("AAPL", "2026-04-30", "earnings")
+
+    assert brief["summary"] == "Revenue rose sharply [2]."
+    assert brief["field_warnings"] == []
+
+
+def test_generate_brief_leading_marker_leaves_no_leading_space(monkeypatch):
+    """Removing a leading [17] leaves no leading whitespace.
+
+    Why: the marker pattern eats whitespace before a marker, not after it, so
+    the cleaned text must be strip()ped.
+    """
+    _patch_generation(
+        monkeypatch, dict(BRIEF_PAYLOAD, headline="[17] Record quarter.")
+    )
+
+    brief, _ = brief_generator.generate_brief("AAPL", "2026-04-30", "earnings")
+
+    assert brief["headline"] == "Record quarter."
+    assert brief["field_warnings"] == [
+        {"field": "headline", "stripped_markers": [17]}
+    ]
