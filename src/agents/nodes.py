@@ -9,6 +9,7 @@ Every node prints what it is doing so graph execution is visible.
 
 from pathlib import Path
 
+from src.agents.brief_generator import generate_brief
 from src.agents.state import SignalScoutState
 from src.pipeline.edgar_client import (
     download_filing_for,
@@ -84,22 +85,23 @@ def analysis_node(state: SignalScoutState):
 
 
 def brief_node(state: SignalScoutState):
-    """Generate the structured intelligence brief (Phase 6 stub).
+    """Generate the structured, citation-backed intelligence brief.
 
-    Why: in Phase 6 this will retrieve chunks via search() and have an LLM
-    write a cited brief; for now it returns placeholders so the graph runs end
-    to end.
+    Why: retrieves the filing's chunks and has Claude write a cited brief
+    grounded in them; the retrieved chunks are passed through to the eval node
+    so Phase 7 can score the brief against the context it was built from.
     """
     ticker = state["ticker"]
     filing_date = state["filing_date"]
-    print(f"[BriefNode] (stub) Generating brief for {ticker} ({filing_date})...")
+    collection_name = state["collection_name"]
+    print(f"[BriefNode] Generating brief for {ticker} ({filing_date})...")
 
-    brief = {
-        "summary": "PLACEHOLDER — brief generation lands in Phase 6.",
-        "ticker": ticker,
-        "filing_date": filing_date,
-    }
-    return {"brief": brief, "retrieved_chunks": []}
+    brief, retrieved_chunks = generate_brief(ticker, filing_date, collection_name)
+    print(
+        f"[BriefNode] brief grounded in {len(retrieved_chunks)} chunks "
+        f"via {brief['model']}."
+    )
+    return {"brief": brief, "retrieved_chunks": retrieved_chunks}
 
 
 def eval_node(state: SignalScoutState):

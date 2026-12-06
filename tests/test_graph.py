@@ -84,12 +84,20 @@ def test_analysis_node_returns_processed_path_and_chunk_count(monkeypatch):
     assert set(result) == {"processed_file_path", "chunk_count"}
 
 
-def test_brief_node_returns_brief_and_retrieved_chunks():
-    """brief_node (stub) produces exactly brief and retrieved_chunks.
+def test_brief_node_returns_brief_and_retrieved_chunks(monkeypatch):
+    """brief_node produces exactly brief and retrieved_chunks.
 
-    Why: even as a Phase 6 placeholder it must satisfy its state contract so
-    the graph and EvalNode can rely on those keys existing.
+    Why: EvalNode reads both keys from state, so the contract must hold; the
+    generator is patched so no Qdrant or Anthropic call is made.
     """
+    monkeypatch.setattr(
+        nodes,
+        "generate_brief",
+        lambda ticker, filing_date, collection_name: (
+            {"model": "test-model", "summary": "x"},
+            [{"citation_id": 1, "text": "chunk"}],
+        ),
+    )
     state = {
         "ticker": "AAPL",
         "filing_date": "2026-04-30",
@@ -98,6 +106,7 @@ def test_brief_node_returns_brief_and_retrieved_chunks():
     result = nodes.brief_node(state)
 
     assert set(result) == {"brief", "retrieved_chunks"}
+    assert len(result["retrieved_chunks"]) == 1
 
 
 def test_eval_node_returns_eval_scores():

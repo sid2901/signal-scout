@@ -9,7 +9,8 @@ evaluates every brief with RAGAS scores.
 ## Tech Stack
 
 - **Orchestration:** LangGraph
-- **LLMs:** Claude 3.5 Sonnet (primary), GPT-4o mini (fallback)
+- **LLMs:** Claude Sonnet 4.6 (primary; `BRIEF_MODEL` env var, default
+  `claude-sonnet-4-6`), GPT-4o mini (fallback)
 - **HuggingFace models:**
   - `ProsusAI/finbert` — financial sentiment
   - `facebook/bart-large-mnli` — zero-shot classification
@@ -31,8 +32,8 @@ evaluates every brief with RAGAS scores.
 
 ## Project Phase
 
-- **Current phase:** Phase 5 — LangGraph agent orchestration
-- **Next phase:** Phase 6 — Brief generation
+- **Current phase:** Phase 6 — Brief generation
+- **Next phase:** Phase 7 — RAGAS evaluation
 
 ## Phase 2 outputs
 
@@ -99,6 +100,34 @@ evaluates every brief with RAGAS scores.
   `ingest → analysis → brief → eval`. Entry point
   `run_pipeline(ticker, filing_date, collection_name)` seeds the three inputs,
   invokes the compiled graph, and returns the fully populated final state.
+
+## Phase 6 outputs
+
+- **`generate_brief(ticker, filing_date, collection_name)`**
+  (`src/agents/brief_generator.py`) is the Phase 6 entry point. It returns
+  `(brief, retrieved_chunks)`; `brief_node` now calls it instead of returning a
+  stub.
+- **Retrieval:** `retrieve_chunks()` runs six topic queries (revenue, guidance,
+  margins, risks, capital return, segments) via `search()` **scoped to the
+  target filing** (`ticker` + `filing_date`), dedupes by `chunk_index` keeping
+  the highest-scoring hit, and numbers the survivors from 1 in document order
+  (`citation_id`). `search()` gained optional `ticker`/`filing_date` filter args
+  (Qdrant payload filter) and now also returns `chunk_index`.
+- **Generation:** Claude writes the brief from a numbered RAG context with
+  inline `[n]` citations, using structured outputs
+  (`output_config.format` + `BRIEF_SCHEMA`) so the response is always
+  schema-valid JSON. Model is `BRIEF_MODEL` (env var, default
+  `claude-sonnet-4-6` — the CLAUDE.md "primary" Claude 3.5 Sonnet is retired;
+  set `BRIEF_MODEL=claude-opus-4-8` for the Opus tier).
+- **Brief shape:** `headline`, `summary`, `key_findings[]`
+  (`{text, citations[]}`), `sentiment_overview`, `risks[]`
+  (`{text, citations[]}`), plus appended `ticker`, `filing_date`, `model`, and
+  `sources[]` (the citation map: `{id, chunk_index, text, sentiment_label,
+  risk_label, score}`). Empty filings get a well-formed placeholder brief with
+  no LLM call.
+- **`retrieved_chunks`** (passed through state to the eval node) is the numbered
+  chunk list the brief was grounded in — the contexts Phase 7's RAGAS harness
+  scores against.
 
 ## Rules
 

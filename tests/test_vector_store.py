@@ -26,6 +26,7 @@ SEARCH_KEYS = {
     "filing_date",
     "sentiment_label",
     "risk_label",
+    "chunk_index",
 }
 
 
@@ -52,6 +53,7 @@ class _FakeClient:
         self._query_response = query_response
         self.created = []
         self.upserts = []
+        self.query_filters = []
 
     def collection_exists(self, name):
         return self._exists
@@ -62,7 +64,8 @@ class _FakeClient:
     def upsert(self, collection_name, points):
         self.upserts.append((collection_name, points))
 
-    def query_points(self, collection_name, query, limit):
+    def query_points(self, collection_name, query, limit, query_filter=None):
+        self.query_filters.append(query_filter)
         return self._query_response
 
 
@@ -184,3 +187,35 @@ def test_search_returns_dicts_with_expected_keys(monkeypatch):
     assert len(results) == 2
     for r in results:
         assert set(r) == SEARCH_KEYS
+
+
+def test_search_without_scope_passes_no_filter(monkeypatch):
+    """search with no ticker/filing_date sends no Qdrant filter.
+
+    Why: an unscoped search must stay collection-wide, preserving the
+    pre-Phase-6 behaviour for existing callers.
+    """
+    fake = _FakeClient(query_response=_FakeResponse([]))
+    monkeypatch.setattr(vector_store, "get_client", lambda: fake)
+    monkeypatch.setattr(vector_store, "generate_embeddings", lambda texts: [[0.1]])
+
+    vector_store.search("earnings", "anything")
+
+    assert fake.query_filters == [None]
+
+
+def test_search_scoped_filters_on_ticker_and_filing_date(monkeypatch):
+    """search with ticker + filing_date filters on both payload fields.
+
+    Why: brief generation relies on this scoping so a brief never cites
+    chunks from a different company or filing.
+    """
+    fake = _FakeClient(query_response=_FakeResponse([]))
+    monkeypatch.setattr(vector_store, "get_client", lambda: fake)
+    monkeypatch.setattr(vector_store, "generate_embeddings", lambda texts: [[0.1]])
+
+    vector_store.search("earnings", "q", ticker="AAPL", filing_date="2026-04-30")
+
+    (query_filter,) = fake.query_filters
+    matched = {c.key: c.match.value for c in query_filter.must}
+    assert matched == {"ticker": "AAPL", "filing_date": "2026-04-30"}

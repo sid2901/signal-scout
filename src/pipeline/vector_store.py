@@ -9,7 +9,14 @@ so every stored point carries both its vector and its NLP signals.
 import hashlib
 
 from qdrant_client import QdrantClient
-from qdrant_client.models import Distance, PointStruct, VectorParams
+from qdrant_client.models import (
+    Distance,
+    FieldCondition,
+    Filter,
+    MatchValue,
+    PointStruct,
+    VectorParams,
+)
 
 from src.pipeline.chunker import chunk_filing
 from src.pipeline.nlp_processor import (
@@ -108,18 +115,46 @@ def insert_chunks(collection_name, chunks, ticker, filing_date, source_file):
     return len(points)
 
 
-def search(collection_name, query, top_k=5):
+def _build_filing_filter(ticker=None, filing_date=None):
+    """Build a Qdrant filter that scopes a search to one filing.
+
+    Returns a Filter matching the given ticker and/or filing_date, or None when
+    neither is supplied (an unscoped, collection-wide search).
+
+    Why: a collection can hold chunks from many filings, so brief generation
+    must restrict retrieval to the target filing or it would cite text from
+    unrelated companies/dates.
+    """
+    conditions = []
+    if ticker is not None:
+        conditions.append(FieldCondition(key="ticker", match=MatchValue(value=ticker)))
+    if filing_date is not None:
+        conditions.append(
+            FieldCondition(key="filing_date", match=MatchValue(value=filing_date))
+        )
+    if not conditions:
+        return None
+    return Filter(must=conditions)
+
+
+def search(collection_name, query, top_k=5, ticker=None, filing_date=None):
     """Semantically search the collection for chunks matching a query.
 
     Embeds the query with MiniLM and returns the top_k matches as dicts:
-    {score, text, ticker, filing_date, sentiment_label, risk_label}.
+    {score, text, ticker, filing_date, sentiment_label, risk_label,
+    chunk_index}. When ticker and/or filing_date are given, results are
+    restricted to that filing.
 
     Why: this is the retrieval entry point for the RAG pipeline; it returns
-    just the fields the brief-generation stage needs, not the raw vectors.
+    just the fields the brief-generation stage needs, not the raw vectors, and
+    the optional scoping keeps a brief grounded in a single filing.
     """
     query_vector = generate_embeddings([query])[0]
     response = get_client().query_points(
-        collection_name=collection_name, query=query_vector, limit=top_k
+        collection_name=collection_name,
+        query=query_vector,
+        limit=top_k,
+        query_filter=_build_filing_filter(ticker, filing_date),
     )
     results = []
     for point in response.points:
@@ -132,6 +167,7 @@ def search(collection_name, query, top_k=5):
                 "filing_date": payload["filing_date"],
                 "sentiment_label": payload["sentiment_label"],
                 "risk_label": payload["risk_label"],
+                "chunk_index": payload["chunk_index"],
             }
         )
     return results
