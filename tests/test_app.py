@@ -31,15 +31,28 @@ def _payload():
     }
 
 
-def _auth_error(message):
-    """Build an anthropic.AuthenticationError carrying the given message.
+def _api_error(error_cls, status, message):
+    """Build an anthropic API error of error_cls carrying the given message.
 
-    Why: the SDK error needs an httpx response to construct; this mirrors the
-    401 the real API returns without making a network call.
+    Why: SDK errors need an httpx response to construct; this mirrors what
+    the real API returns (e.g. 401, 400) without making a network call.
     """
     request = httpx.Request("POST", "https://api.anthropic.com/v1/messages")
-    response = httpx.Response(401, request=request)
-    return anthropic.AuthenticationError(message, response=response, body=None)
+    response = httpx.Response(status, request=request)
+    return error_cls(message, response=response, body=None)
+
+
+def _patch_pipeline_to_raise(monkeypatch, error):
+    """Make run_pipeline raise error when run_live calls it.
+
+    Why: run_live imports run_pipeline lazily from src.agents.graph, so the
+    patch goes on that module.
+    """
+
+    def fake_run_pipeline(ticker, filing_date, collection_name):
+        raise error
+
+    monkeypatch.setattr(graph, "run_pipeline", fake_run_pipeline)
 
 
 @pytest.fixture
@@ -124,13 +137,11 @@ def test_run_live_maps_auth_error_without_leaking_key(monkeypatch):
     message that can't carry anything from the request.
     """
     monkeypatch.setenv("ANTHROPIC_API_KEY", SENTINEL_KEY)
-    error = _auth_error(f"invalid x-api-key: {SENTINEL_KEY}")
+    error = _api_error(
+        anthropic.AuthenticationError, 401, f"invalid x-api-key: {SENTINEL_KEY}"
+    )
     assert SENTINEL_KEY in str(error)  # precondition: the error does leak it
-
-    def fake_run_pipeline(ticker, filing_date, collection_name):
-        raise error
-
-    monkeypatch.setattr(graph, "run_pipeline", fake_run_pipeline)
+    _patch_pipeline_to_raise(monkeypatch, error)
 
     payload, message = app.run_live("AAPL", "2026-04-30", "earnings")
 
@@ -138,6 +149,47 @@ def test_run_live_maps_auth_error_without_leaking_key(monkeypatch):
     assert message == app.AUTH_ERROR_MESSAGE
     assert SENTINEL_KEY not in message
     assert str(error) not in message
+
+
+def test_run_live_maps_credit_balance_error_to_fixed_message(monkeypatch):
+    """A BadRequestError about credit balance becomes CREDIT_ERROR_MESSAGE.
+
+    The error text also carries a sentinel key; neither it nor str(e) may
+    appear in the returned message.
+
+    Why: low credits come back as a 400 and should tell the user to add
+    credits, without echoing anything from the API response.
+    """
+    error = _api_error(
+        anthropic.BadRequestError,
+        400,
+        "Your credit balance is too low to access the Anthropic API. "
+        f"request key={SENTINEL_KEY}",
+    )
+    _patch_pipeline_to_raise(monkeypatch, error)
+
+    payload, message = app.run_live("AAPL", "2026-04-30", "earnings")
+
+    assert payload is None
+    assert message == app.CREDIT_ERROR_MESSAGE
+    assert str(error) not in message
+    assert SENTINEL_KEY not in message
+
+
+def test_run_live_other_bad_request_gets_generic_message(monkeypatch):
+    """A BadRequestError not about credits gets the generic message.
+
+    Why: only the credit case has a specific message; any other 400 must
+    still show nothing from the error text.
+    """
+    error = _api_error(anthropic.BadRequestError, 400, "max_tokens: too large")
+    _patch_pipeline_to_raise(monkeypatch, error)
+
+    payload, message = app.run_live("AAPL", "2026-04-30", "earnings")
+
+    assert payload is None
+    assert message == app.GENERIC_ERROR_MESSAGE.format(kind="BadRequestError")
+    assert "max_tokens" not in message
 
 
 # --- Rendered page (AppTest, fixture mode) ----------------------------------

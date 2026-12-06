@@ -48,6 +48,9 @@ SCORE_LABELS = {
 AUTH_ERROR_MESSAGE = (
     "Authentication failed. Check that ANTHROPIC_API_KEY in .env is a valid key."
 )
+CREDIT_ERROR_MESSAGE = (
+    "Your Anthropic API credit balance is too low. Add credits in Plans & Billing."
+)
 GENERIC_ERROR_MESSAGE = (
     "Live run failed ({kind}). Check that Qdrant is running "
     "(docker start signalscout-qdrant); details are in the terminal."
@@ -91,6 +94,31 @@ def has_api_key():
     return bool(os.getenv("ANTHROPIC_API_KEY"))
 
 
+def _generic_error(exc):
+    """Log exc with its traceback and return the generic UI message.
+
+    Why: unexpected failures need full details for debugging, but those go
+    to the terminal only; the page gets just the exception type.
+    """
+    logger.exception("Live pipeline run failed")
+    return GENERIC_ERROR_MESSAGE.format(kind=type(exc).__name__)
+
+
+def _bad_request_message(exc):
+    """Map an anthropic.BadRequestError to a fixed UI message.
+
+    Returns CREDIT_ERROR_MESSAGE when the error is about the credit balance,
+    otherwise the generic message.
+
+    Why: a low credit balance comes back as a 400, and users need to know to
+    add credits rather than debug the pipeline. The error text is only
+    checked here, never returned.
+    """
+    if "credit balance" in str(exc).lower():
+        return CREDIT_ERROR_MESSAGE
+    return _generic_error(exc)
+
+
 def run_live(ticker, filing_date, collection_name):
     """Run the full pipeline and return (payload, error_message).
 
@@ -110,9 +138,10 @@ def run_live(ticker, filing_date, collection_name):
         state = run_pipeline(ticker, filing_date, collection_name)
     except anthropic.AuthenticationError:
         return None, AUTH_ERROR_MESSAGE
+    except anthropic.BadRequestError as exc:
+        return None, _bad_request_message(exc)
     except Exception as exc:  # noqa: BLE001 — any failure becomes a UI message
-        logger.exception("Live pipeline run failed")
-        return None, GENERIC_ERROR_MESSAGE.format(kind=type(exc).__name__)
+        return None, _generic_error(exc)
     return {"brief": state["brief"], "eval_scores": state["eval_scores"]}, None
 
 
