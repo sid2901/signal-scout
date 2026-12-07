@@ -2,7 +2,7 @@
 
 Shows one intelligence brief: headline, summary, eval scores, key findings and
 risks with their citations, and the source chunk text for a picked citation.
-By default it loads the sample fixture in examples/aapl_brief.json; a live-mode
+By default it loads the reviewed brief in examples/aapl_brief.json; a live-mode
 toggle runs the full pipeline instead, and is disabled when no API key is set.
 
 Run from the project root with the venv active:  streamlit run app.py
@@ -44,6 +44,45 @@ SCORE_LABELS = {
     "faithfulness": "Faithfulness",
     "relevance": "Relevance",
 }
+
+# Score groups: (group title, EvalScores fields in it).
+SCORE_GROUPS = (
+    ("Citation checks", ("citation_validity", "citation_coverage")),
+    ("Automated faithfulness (not built yet)", ("faithfulness", "relevance")),
+)
+
+# EvalScores field -> tooltip on its tile.
+SCORE_HELP = {
+    "citation_validity": (
+        "Share of [n] citations that point to a retrieved excerpt. "
+        "Checks format, not whether the excerpt supports the claim."
+    ),
+    "citation_coverage": (
+        "Share of key findings and risks with at least one valid citation. "
+        "Checks format, not accuracy."
+    ),
+    "faithfulness": "RAGAS is not built yet, so this score is not computed.",
+    "relevance": "RAGAS is not built yet, so this score is not computed.",
+}
+
+NOT_COMPUTED = "Not computed"
+
+TAB_LABELS = ("Overview", "Key findings", "Risks", "Sentiment")
+
+# Page width cap, and a sticky source panel beside the claims. The panel's
+# column sticks below the top bar and scrolls internally if the chunk is long.
+PAGE_CSS = """
+<style>
+[data-testid="stMainBlockContainer"] { max-width: 1100px; }
+[data-testid="stColumn"]:has([class*="st-key-source-panel-"]) {
+    position: sticky;
+    top: 4rem;
+    align-self: flex-start;
+    max-height: calc(100vh - 5rem);
+    overflow-y: auto;
+}
+</style>
+"""
 
 SAMPLE_MODEL = "sample-fixture"
 SAMPLE_CAPTION = "Sample data, not model output."
@@ -150,13 +189,13 @@ def run_live(ticker, filing_date, collection_name):
 
 
 def format_score(score):
-    """Format a score as two decimals, or "n/a" when None.
+    """Format a score as two decimals, or NOT_COMPUTED when None.
 
     Why: None means "not computed", and showing it as 0 would read as a bad
-    score. (Same rule as nodes._fmt_score; kept here so the app doesn't
-    import the heavy pipeline modules.)
+    score. (The pipeline logs print "n/a" via nodes._fmt_score; the app
+    spells it out for readers and doesn't import the heavy pipeline modules.)
     """
-    return "n/a" if score is None else f"{score:.2f}"
+    return NOT_COMPUTED if score is None else f"{score:.2f}"
 
 
 def provenance_caption(brief, from_fixture):
@@ -183,6 +222,57 @@ def sources_by_id(brief):
     Why: picking a citation needs a quick lookup of the chunk it points at.
     """
     return {source["id"]: source for source in brief["sources"]}
+
+
+def pill_key(section, index):
+    """Return the widget key of one claim's citation pills.
+
+    Why: the pills, the selection callback, and the tests must all agree on
+    the key.
+    """
+    return f"cite-{section}-{index}"
+
+
+def picked_key(section):
+    """Return the session-state key holding a section's picked citation id.
+
+    Why: the source panel reads the pick from here, separately from the
+    pills widgets.
+    """
+    return f"picked-{section}"
+
+
+def select_source(section, key, section_keys, state=None):
+    """Record the pill picked at key and clear the other pills in its section.
+
+    Stores the picked citation id (or None if it was unpicked) under
+    picked_key(section). state defaults to st.session_state.
+
+    Why: one source panel serves a whole section, so only one pill in that
+    section may be selected at a time. state is a parameter so the logic can
+    be tested with a plain dict.
+    """
+    state = st.session_state if state is None else state
+    for other in section_keys:
+        if other != key:
+            state[other] = None
+    state[picked_key(section)] = state.get(key)
+
+
+def picked_source(section, sources, state=None):
+    """Return (citation_id, source) for the section's pick.
+
+    Returns (None, None) when nothing is picked, and (id, None) when the id
+    isn't in sources. state defaults to st.session_state.
+
+    Why: separates "what is picked" from drawing it, so the panel's content
+    can be tested without Streamlit.
+    """
+    state = st.session_state if state is None else state
+    citation_id = state.get(picked_key(section))
+    if citation_id is None:
+        return None, None
+    return citation_id, sources.get(citation_id)
 
 
 # --- Rendering --------------------------------------------------------------
@@ -223,34 +313,84 @@ def render_sidebar():
     return settings
 
 
-def render_header(brief, from_fixture):
-    """Draw the headline, summary, filing caption, and provenance caption.
+def filing_badges(brief):
+    """Return markdown for the ticker, filing date, and model badges.
 
-    Why: the headline and summary are the brief's main takeaway; the
-    provenance caption says whether a saved brief is sample data or reviewed
-    model output.
+    Fields missing from the brief are skipped; returns "" if all are.
+
+    Why: these identify which filing and model the brief is for, and badges
+    keep them compact and distinct from the headline.
     """
-    st.title(brief["headline"])
-    caption = " · ".join(
-        str(brief[key]) for key in ("ticker", "filing_date", "model") if key in brief
+    colors = {"ticker": "blue", "filing_date": "gray", "model": "violet"}
+    return " ".join(
+        f":{color}-badge[{brief[key]}]" for key, color in colors.items() if key in brief
     )
-    if caption:
-        st.caption(caption)
+
+
+def render_provenance(brief, from_fixture):
+    """Show the provenance caption as a banner, if the brief has one.
+
+    Sample data gets a warning banner; a reviewed saved brief gets an info
+    banner; live results get none.
+
+    Why: readers must notice whether they're looking at sample data or
+    reviewed model output, so it is a banner rather than small text.
+    """
     provenance = provenance_caption(brief, from_fixture)
-    if provenance:
-        st.caption(f":orange[{provenance}]")
-    st.write(brief["summary"])
+    if provenance is None:
+        return
+    if provenance == SAMPLE_CAPTION:
+        st.warning(provenance, icon=":material/science:")
+    else:
+        st.info(provenance, icon=":material/fact_check:")
+
+
+def render_header(brief, from_fixture):
+    """Draw the headline, filing badges, and provenance banner.
+
+    Why: these sit above the tabs, so they stay visible whichever tab is open.
+    """
+    st.subheader(brief["headline"])
+    badges = filing_badges(brief)
+    if badges:
+        st.markdown(badges)
+    render_provenance(brief, from_fixture)
+
+
+def render_score_group(title, fields, eval_scores):
+    """Draw one titled row of score tiles with tooltips.
+
+    Why: citation checks and the unbuilt RAGAS scores mean different things,
+    so they are grouped and labelled separately.
+    """
+    st.markdown(f"**{title}**")
+    columns = st.columns(len(fields))
+    for column, field in zip(columns, fields):
+        column.metric(
+            SCORE_LABELS[field],
+            format_score(eval_scores.get(field)),
+            help=SCORE_HELP[field],
+        )
 
 
 def render_scores(eval_scores):
-    """Draw one metric tile per eval score, with None shown as "n/a".
+    """Draw every score group.
 
-    Why: readers should see grounding quality at a glance, and a score that
+    Why: readers should see grounding checks at a glance, and a score that
     wasn't computed must not look like a zero.
     """
-    columns = st.columns(len(SCORE_LABELS))
-    for column, (field, label) in zip(columns, SCORE_LABELS.items()):
-        column.metric(label, format_score(eval_scores.get(field)))
+    for title, fields in SCORE_GROUPS:
+        render_score_group(title, fields, eval_scores)
+
+
+def render_overview(brief, eval_scores):
+    """Draw the Overview tab: summary, then scores.
+
+    Why: the summary is the brief's main takeaway, and the scores say how far
+    its citations can be trusted.
+    """
+    st.write(brief["summary"])
+    render_scores(eval_scores)
 
 
 def render_source(source):
@@ -268,46 +408,69 @@ def render_source(source):
         st.text(source["text"])
 
 
-def render_claim(claim, section, index, sources):
-    """Draw one claim, its unsupported badge, and its citation picker.
+def render_source_panel(section, sources):
+    """Draw the section's source panel: the picked chunk, or a prompt.
 
-    Picking a citation shows that source chunk under the claim.
+    Its container key (source-panel-<section>) is what PAGE_CSS makes sticky.
 
-    Why: a claim's evidence sits right next to it, and claims with no valid
-    citation are marked so they aren't read as grounded.
+    Why: one panel beside the claims keeps the excerpt in view while the
+    reader moves between claims.
     """
-    st.markdown(claim["text"])
-    if claim.get("unsupported"):
-        st.badge("Unsupported", icon=":material/warning:", color="orange")
-    if not claim["citations"]:
-        return
-    picked = st.pills(
-        "Citations",
-        claim["citations"],
-        selection_mode="single",
-        format_func=lambda citation_id: f"[{citation_id}]",
-        key=f"cite-{section}-{index}",
-        label_visibility="collapsed",
-    )
-    if picked is not None:
-        source = sources.get(picked)
-        if source is None:
-            st.warning(f"Source [{picked}] is not in this brief's sources.")
+    with st.container(key=f"source-panel-{section}"):
+        citation_id, source = picked_source(section, sources)
+        if citation_id is None:
+            st.caption("Pick a source to see the excerpt.")
+        elif source is None:
+            st.warning(f"Source [{citation_id}] is not in this brief's sources.")
         else:
             render_source(source)
 
 
-def render_claims(title, claims, section, sources):
-    """Draw a section heading and each claim in it.
+def render_claim(claim, section, index, section_keys):
+    """Draw one claim in a bordered box: text, unsupported badge, source pills.
+
+    Picking a pill shows that chunk in the section's source panel.
+
+    Why: each claim's evidence is one click away, and claims with no valid
+    citation are marked so they aren't read as grounded.
+    """
+    with st.container(border=True):
+        st.markdown(claim["text"])
+        if claim.get("unsupported"):
+            st.badge("Unsupported", icon=":material/warning:", color="orange")
+        if not claim["citations"]:
+            return
+        key = pill_key(section, index)
+        st.pills(
+            "Sources:",
+            claim["citations"],
+            selection_mode="single",
+            format_func=lambda citation_id: f"[{citation_id}]",
+            key=key,
+            on_change=select_source,
+            args=(section, key, section_keys),
+        )
+
+
+def render_claims(claims, section, sources):
+    """Draw a section's claims (60%) beside its source panel (40%).
 
     Why: key findings and risks share the same layout, so one function draws
     both.
     """
-    st.subheader(title)
-    if not claims:
-        st.caption("None.")
-    for index, claim in enumerate(claims):
-        render_claim(claim, section, index, sources)
+    section_keys = [
+        pill_key(section, index)
+        for index, claim in enumerate(claims)
+        if claim["citations"]
+    ]
+    claims_col, source_col = st.columns([3, 2], gap="large")
+    with claims_col:
+        if not claims:
+            st.caption("None.")
+        for index, claim in enumerate(claims):
+            render_claim(claim, section, index, section_keys)
+    with source_col:
+        render_source_panel(section, sources)
 
 
 def render_sentiment(brief):
@@ -315,7 +478,6 @@ def render_sentiment(brief):
 
     Why: it gives the brief's overall tone, which no single claim shows.
     """
-    st.subheader("Sentiment")
     st.write(brief["sentiment_overview"] or "No sentiment overview.")
 
 
@@ -369,8 +531,8 @@ def warning_lines(brief):
 
     Missing warning lists count as empty, so older payloads still render.
 
-    Why: one flat list keeps the expander simple and lets the header count
-    all warnings together.
+    Why: one flat list keeps the Warnings tab simple and lets its label
+    count all warnings together.
     """
     return (
         [_citation_warning_line(w) for w in brief.get("citation_warnings", [])]
@@ -379,37 +541,43 @@ def warning_lines(brief):
     )
 
 
-def render_warnings(brief):
-    """List the brief's validation warnings in a collapsed expander.
-
-    Hidden when there are none.
+def render_warnings(lines):
+    """Draw the Warnings tab body: one line per warning, or "No warnings."
 
     Why: shows what validation removed or flagged (bad ids, stripped [n]
-    markers, banned phrases) for readers who want to audit it, without
-    cluttering the main view.
+    markers, banned phrases) for readers who want to audit it.
     """
-    lines = warning_lines(brief)
     if not lines:
-        return
-    with st.expander(f"Warnings ({len(lines)})"):
-        for line in lines:
-            st.markdown(line)
+        st.caption("No warnings.")
+    for line in lines:
+        st.markdown(line)
 
 
 def render_brief(payload, from_fixture):
-    """Draw a full brief from a {brief, eval_scores} payload.
+    """Draw a full brief: header above tabs for each part of the brief.
+
+    The Warnings tab is always present, with its count in the label.
 
     Why: fixture and live results share the same shape, so both modes use
-    this one function.
+    this one function; tabs keep each part short enough to read.
     """
     brief = payload["brief"]
     sources = sources_by_id(brief)
+    lines = warning_lines(brief)
     render_header(brief, from_fixture)
-    render_scores(payload["eval_scores"])
-    render_claims("Key findings", brief["key_findings"], "key_findings", sources)
-    render_claims("Risks", brief["risks"], "risks", sources)
-    render_sentiment(brief)
-    render_warnings(brief)
+    overview, findings, risks, sentiment, warnings = st.tabs(
+        [*TAB_LABELS, f"Warnings ({len(lines)})"]
+    )
+    with overview:
+        render_overview(brief, payload["eval_scores"])
+    with findings:
+        render_claims(brief["key_findings"], "key_findings", sources)
+    with risks:
+        render_claims(brief["risks"], "risks", sources)
+    with sentiment:
+        render_sentiment(brief)
+    with warnings:
+        render_warnings(lines)
 
 
 def get_payload(settings):
@@ -444,9 +612,12 @@ def get_payload(settings):
 def main():
     """Lay out the page: sidebar, then the brief for the current mode.
 
+    The page is wide but capped at 1100px by PAGE_CSS.
+
     Why: the single entry point Streamlit runs on every rerun.
     """
     st.set_page_config(page_title="SignalScout", layout="wide")
+    st.html(PAGE_CSS)
     settings = render_sidebar()
     payload, from_fixture = get_payload(settings)
     if payload is None:

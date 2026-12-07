@@ -190,13 +190,28 @@ evaluates every brief with RAGAS scores.
   shows only the exception type, with the traceback logged to the terminal.
   The pipeline and `anthropic` are imported inside `run_live`, so fixture mode
   stays fast.
-- **UI:** headline/summary, four score tiles (**Citation resolution rate**,
-  Citation coverage, Faithfulness, Relevance; `None` shows as "n/a"), key
-  findings and risks with an orange "Unsupported" badge where needed, citation
-  pills that show the source chunk when one is picked, and a collapsed
-  "Warnings (n)" expander listing citation, field, and style warnings (each
-  list read with `.get`, missing counts as empty). It is hidden when all
-  three are empty.
+- **UI:** `layout="wide"`, with content capped at ~1100px by `PAGE_CSS`
+  (injected with `st.html`). Above the tabs: the headline (`st.subheader`),
+  ticker/date/model badges, and the provenance banner from
+  `provenance_caption()` (`st.warning` for sample data, `st.info` for a
+  reviewed saved brief, none for live runs). Tabs: **Overview** (summary,
+  then score tiles in two groups: "Citation checks" = resolution rate and
+  coverage, and "Automated faithfulness (not built yet)" = faithfulness and
+  relevance; `None` shows as "Not computed"; each tile has a `help`
+  tooltip), **Key findings** and **Risks** (claims in bordered containers,
+  each with a "Sources:" pills row, at 60% width beside a 40% source panel),
+  **Sentiment**, and **Warnings (n)** (citation, field, and style warnings,
+  each list read with `.get`; always present, showing "No warnings." when
+  empty). Claims missing support get an orange "Unsupported" badge.
+- **Source panel:** picking a pill calls `select_source`, which clears the
+  other pills in that section and stores the id under `picked-<section>`;
+  the panel reads it via `picked_source`. Both take an optional `state`
+  mapping (default `st.session_state`) so they can be tested with a dict.
+  The panel's column is made sticky by `PAGE_CSS` (container key
+  `source-panel-<section>`).
+- **Theme:** `.streamlit/config.toml` sets only `primaryColor` and
+  `toolbarMode = "minimal"`; the theme base is unset, so it follows the
+  user's light/dark setting.
 - **Tests** (`tests/test_app.py`): helper unit tests plus Streamlit `AppTest`
   checks. AppTest runs set `ANTHROPIC_API_KEY=""` instead of deleting it,
   because `load_dotenv()` doesn't override a variable that is already set.

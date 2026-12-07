@@ -1,0 +1,6 @@
+# Theme base is left unset so the app follows the user's light/dark setting.
+[theme]
+primaryColor = "#1f6feb"
+
+[client]
+toolbarMode = "minimal"
