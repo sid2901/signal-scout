@@ -454,43 +454,62 @@ def test_score_groups_are_labelled(app_test):
 
 
 SOURCES = {5: {"id": 5, "text": "chunk five"}, 8: {"id": 8, "text": "chunk eight"}}
+CLAIMS = [
+    {"text": "First risk [5].", "citations": [5]},
+    {"text": "Second risk [8].", "citations": [8]},
+]
 
 
 def test_select_source_clears_other_pills_and_panel_shows_chunk():
     """Picking a pill clears the others in its section; the panel shows the
-    picked chunk.
+    picked chunk and the claim it came from.
 
     Calls the callback directly with a plain dict as session state: claim 0
     has [5] picked, then claim 1 picks [8].
 
     Why: one panel serves the whole section, so two selected pills would make
-    it unclear which chunk is shown.
+    it unclear which chunk is shown, and the panel must label the right claim.
     """
     keys = [app.pill_key("risks", 0), app.pill_key("risks", 1)]
     state = {keys[0]: 5, "cite-key_findings-0": 1}
-    app.select_source("risks", keys[0], keys, state)
+    app.select_source("risks", keys[0], keys, 0, state)
+    assert app.picked_claim("risks", CLAIMS, state) is CLAIMS[0]
     state[keys[1]] = 8
 
-    app.select_source("risks", keys[1], keys, state)
+    app.select_source("risks", keys[1], keys, 1, state)
 
     assert state[keys[0]] is None
     assert state[keys[1]] == 8
     assert state["cite-key_findings-0"] == 1  # other section untouched
+    assert state[app.picked_claim_key("risks")] == 1
     assert app.picked_source("risks", SOURCES, state) == (8, SOURCES[8])
+    assert app.picked_claim("risks", CLAIMS, state) is CLAIMS[1]
 
 
 def test_unpicking_a_pill_empties_the_panel():
-    """Unpicking the selected pill leaves nothing picked for the section.
+    """Unpicking the selected pill leaves no citation and no claim picked.
 
-    Why: the panel must go back to its prompt, not keep showing a chunk that
-    no pill points at.
+    Why: the panel must go back to its prompt, not keep showing a chunk or a
+    "Supporting:" line that no pill points at.
     """
     key = app.pill_key("risks", 0)
-    state = {app.picked_key("risks"): 5, key: None}
+    state = {app.picked_key("risks"): 5, app.picked_claim_key("risks"): 0, key: None}
 
-    app.select_source("risks", key, [key], state)
+    app.select_source("risks", key, [key], 0, state)
 
     assert app.picked_source("risks", SOURCES, state) == (None, None)
+    assert app.picked_claim("risks", CLAIMS, state) is None
+
+
+def test_picked_claim_ignores_out_of_range_index():
+    """A stored claim index past the end of the claims list returns None.
+
+    Why: a pick can survive in session state when a live run loads a brief
+    with fewer claims; the panel must not raise IndexError.
+    """
+    state = {app.picked_claim_key("risks"): 7}
+
+    assert app.picked_claim("risks", CLAIMS, state) is None
 
 
 def test_picked_source_reports_unknown_id():
@@ -533,4 +552,30 @@ def test_source_panel_follows_pill_selection_in_app(app_test):
     assert pills[0].value is None
     assert pills[1].value == second
     assert _panel_captions(app_test, 1)[0].startswith(f"Source [{second}]")
+    assert not app_test.exception
+
+
+def test_source_panel_shows_supporting_claim_text_after_pick(app_test):
+    """After a pick, the panel shows "Supporting: <claim text>" for the claim
+    whose pill was picked, and only that line.
+
+    Picks a pill on the third risk, so the test also checks the claim index
+    reaches the panel for a section other than key findings.
+
+    Why: the reader must see which claim the excerpt is meant to support
+    without hunting for the selected pill.
+    """
+    claim = _fixture_brief()["risks"][2]
+    key = app.pill_key("risks", 2)
+    risks_tab = app_test.tabs[2]
+    assert not any(m.value.startswith("**Supporting:**") for m in risks_tab.markdown)
+
+    [pills] = [p for p in app_test.get("button_group") if p.key == key]
+    pills.select(claim["citations"][0]).run()
+    supporting = [
+        m.value for m in app_test.tabs[2].markdown
+        if m.value.startswith("**Supporting:**")
+    ]
+
+    assert supporting == [f"**Supporting:** {claim['text']}"]
     assert not app_test.exception

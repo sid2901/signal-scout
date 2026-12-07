@@ -67,6 +67,9 @@ SCORE_HELP = {
 
 NOT_COMPUTED = "Not computed"
 
+# Height in pixels of the scrollable box holding a source excerpt.
+EXCERPT_HEIGHT = 320
+
 TAB_LABELS = ("Overview", "Key findings", "Risks", "Sentiment")
 
 # Page width cap, and a sticky source panel beside the claims. The panel's
@@ -242,11 +245,21 @@ def picked_key(section):
     return f"picked-{section}"
 
 
-def select_source(section, key, section_keys, state=None):
+def picked_claim_key(section):
+    """Return the session-state key holding the index of the picked claim.
+
+    Why: the source panel shows which claim the excerpt supports, so it needs
+    to know which claim's pill was picked, not just the citation id.
+    """
+    return f"picked-claim-{section}"
+
+
+def select_source(section, key, section_keys, index, state=None):
     """Record the pill picked at key and clear the other pills in its section.
 
-    Stores the picked citation id (or None if it was unpicked) under
-    picked_key(section). state defaults to st.session_state.
+    Stores the picked citation id under picked_key(section) and the claim's
+    index under picked_claim_key(section); both are None if it was unpicked.
+    state defaults to st.session_state.
 
     Why: one source panel serves a whole section, so only one pill in that
     section may be selected at a time. state is a parameter so the logic can
@@ -256,7 +269,9 @@ def select_source(section, key, section_keys, state=None):
     for other in section_keys:
         if other != key:
             state[other] = None
-    state[picked_key(section)] = state.get(key)
+    picked = state.get(key)
+    state[picked_key(section)] = picked
+    state[picked_claim_key(section)] = None if picked is None else index
 
 
 def picked_source(section, sources, state=None):
@@ -273,6 +288,21 @@ def picked_source(section, sources, state=None):
     if citation_id is None:
         return None, None
     return citation_id, sources.get(citation_id)
+
+
+def picked_claim(section, claims, state=None):
+    """Return the claim whose pill is picked in section, or None.
+
+    Also None if the stored index is out of range (e.g. a new brief with fewer
+    claims was loaded). state defaults to st.session_state.
+
+    Why: the panel labels the excerpt with the claim it supports.
+    """
+    state = st.session_state if state is None else state
+    index = state.get(picked_claim_key(section))
+    if index is None or not 0 <= index < len(claims):
+        return None
+    return claims[index]
 
 
 # --- Rendering --------------------------------------------------------------
@@ -394,33 +424,40 @@ def render_overview(brief, eval_scores):
 
 
 def render_source(source):
-    """Draw one source chunk with its labels and retrieval score.
+    """Draw one source chunk: a label line, then the text in a fixed-height,
+    scrollable box.
 
     Why: showing the exact chunk lets a reader check the claim against the
-    filing text it cites.
+    filing text it cites; the fixed height keeps the panel the same size
+    whichever chunk is picked, so it fits on screen.
     """
-    with st.container(border=True):
-        st.caption(
-            f"Source [{source['id']}] · chunk {source['chunk_index']} · "
-            f"sentiment {source['sentiment_label']} · risk {source['risk_label']} · "
-            f"score {source['score']:.2f}"
-        )
+    st.caption(
+        f"Source [{source['id']}] · chunk {source['chunk_index']} · "
+        f"sentiment {source['sentiment_label']} · risk {source['risk_label']} · "
+        f"score {source['score']:.2f}"
+    )
+    with st.container(height=EXCERPT_HEIGHT, border=True):
         st.text(source["text"])
 
 
-def render_source_panel(section, sources):
-    """Draw the section's source panel: the picked chunk, or a prompt.
+def render_source_panel(section, claims, sources):
+    """Draw the section's source panel: the supporting claim and picked chunk,
+    or a prompt.
 
     Its container key (source-panel-<section>) is what PAGE_CSS makes sticky.
 
     Why: one panel beside the claims keeps the excerpt in view while the
-    reader moves between claims.
+    reader moves between claims, and says which claim it supports.
     """
     with st.container(key=f"source-panel-{section}"):
         citation_id, source = picked_source(section, sources)
         if citation_id is None:
             st.caption("Pick a source to see the excerpt.")
-        elif source is None:
+            return
+        claim = picked_claim(section, claims)
+        if claim is not None:
+            st.markdown(f"**Supporting:** {claim['text']}")
+        if source is None:
             st.warning(f"Source [{citation_id}] is not in this brief's sources.")
         else:
             render_source(source)
@@ -448,7 +485,7 @@ def render_claim(claim, section, index, section_keys):
             format_func=lambda citation_id: f"[{citation_id}]",
             key=key,
             on_change=select_source,
-            args=(section, key, section_keys),
+            args=(section, key, section_keys, index),
         )
 
 
@@ -470,7 +507,7 @@ def render_claims(claims, section, sources):
         for index, claim in enumerate(claims):
             render_claim(claim, section, index, section_keys)
     with source_col:
-        render_source_panel(section, sources)
+        render_source_panel(section, claims, sources)
 
 
 def render_sentiment(brief):
