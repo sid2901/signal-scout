@@ -175,13 +175,13 @@ evaluates every brief with RAGAS scores.
 
 - **Run:** `streamlit run app.py` from the project root, venv active.
 - **Fixture mode (default):** loads `examples/aapl_brief.json`, a
-  `{brief, eval_scores}` payload (the same shape a live run returns). Its brief
-  text is hand-written (`"model": "sample-fixture"`, and the page labels it
-  "Sample data, not model output"). Its `sources` are the real retrieved
-  chunks for AAPL 2026-04-30, copied verbatim from `data/processed/`. It
-  includes one unsupported claim, a warning with `invalid_citations`, and a
-  warning with only `stripped_markers`, so every UI path is visible. Needs no
-  Qdrant, models, or API key.
+  `{brief, eval_scores}` payload (the same shape a live run returns). It is a
+  **reviewed live brief**: real `claude-sonnet-4-6` output for AAPL 2026-04-30
+  (14 key findings, 6 risks, 12 sources), checked by hand before being saved.
+  Its `sources` are the retrieved chunks, verbatim from `data/processed/`. It
+  is clean: no unsupported claims, all warning lists empty, citation
+  resolution rate and coverage 1.00, RAGAS fields `null`. Needs no Qdrant,
+  models, or API key.
 - **Live mode:** a sidebar toggle that calls `run_pipeline` (needs Qdrant and
   API credits). It is disabled when `ANTHROPIC_API_KEY` is unset or empty. The
   app only checks that the key is present, with `os.getenv`, and never shows it.
@@ -194,7 +194,9 @@ evaluates every brief with RAGAS scores.
   Citation coverage, Faithfulness, Relevance; `None` shows as "n/a"), key
   findings and risks with an orange "Unsupported" badge where needed, citation
   pills that show the source chunk when one is picked, and a collapsed
-  citation-warnings expander.
+  "Warnings (n)" expander listing citation, field, and style warnings (each
+  list read with `.get`, missing counts as empty). It is hidden when all
+  three are empty.
 - **Tests** (`tests/test_app.py`): helper unit tests plus Streamlit `AppTest`
   checks. AppTest runs set `ANTHROPIC_API_KEY=""` instead of deleting it,
   because `load_dotenv()` doesn't override a variable that is already set.

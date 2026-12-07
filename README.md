@@ -1,157 +1,143 @@
-# SignalScout — Automated Earnings Intelligence Agent
+# SignalScout
 
-SignalScout is a multi-agent pipeline that turns raw SEC earnings filings into
-structured, cited intelligence briefs. Given a ticker and a filing date, it
-downloads the company's 8-K earnings press release from SEC EDGAR, cleans it,
-splits it into embedding-sized chunks, scores each chunk for financial
-sentiment (FinBERT) and risk theme (BART zero-shot), and stores everything in a
-Qdrant vector database. A LangGraph agent then retrieves the most relevant
-chunks for a query, generates a structured brief with an LLM, and evaluates that
-brief with RAGAS metrics — so every output ships with a measurable quality
-score, not just vibes.
+SignalScout turns an SEC earnings filing into a short brief where each claim is
+cited. You give it a ticker and a filing date. It downloads the company's 8-K
+earnings press release (the EX-99.1 exhibit) from SEC EDGAR, cleans it and
+splits it into chunks, and tags each chunk with financial sentiment (FinBERT)
+and a risk theme (BART zero-shot). The chunks go into a Qdrant vector store.
+Claude then writes a structured brief from the chunks retrieved for that
+filing, citing each key finding and risk with `[n]` markers. The pipeline
+checks those citations against the retrieved chunks and scores them offline.
+A Streamlit app shows the brief with its sources.
 
-> **Build status:** Phases 1–5 are implemented, tested (24 passing tests), and
-> validated live on real Apple earnings data. The ingest → analysis → retrieval
-> path is fully working. `brief_node` (LLM generation) and `eval_node` (RAGAS)
-> are wired into the graph as stubs and are the subject of Phases 6–7.
-
----
-
-## Architecture
+## Pipeline
 
 ```
- INPUTS                          LangGraph StateGraph  (run_pipeline)
- ticker
- filing_date  ───────────►  ingest ──► analysis ──► brief ──► eval ──► final state
- collection_name             │           │           │         │
-                             ▼           ▼           ▼         ▼
- ┌─────────────┐   ┌──────────────┐  ┌─────────┐  ┌──────────────┐
- │  SEC EDGAR  │   │ HuggingFace  │  │ Qdrant  │  │  LLM + RAGAS │
- │  (filings)  │   │   models     │  │ vectors │  │  (Phase 6/7) │
- └─────────────┘   └──────────────┘  └─────────┘  └──────────────┘
+ ticker, filing_date
+        │
+        ▼
+ ┌──────────────┐   ┌──────────────────┐   ┌──────────────┐   ┌──────────────┐
+ │   ingest     │──►│    analysis      │──►│    brief     │──►│     eval     │
+ └──────────────┘   └──────────────────┘   └──────────────┘   └──────────────┘
+   SEC EDGAR:         clean HTML →          6 topic queries     citation
+   ticker → CIK,      ~230-token chunks →   scoped to this      resolution rate
+   pick the 8-K,      FinBERT sentiment,    filing → numbered   and coverage
+   download           BART risk theme,      excerpts → Claude   (offline, no LLM)
+   EX-99.1            MiniLM embeddings     (structured JSON)
+                      → Qdrant              → validate [n]
+                                              citations, style
+                                              lint
+        │                   │                     │                   │
+        ▼                   ▼                     ▼                   ▼
+   data/raw/*.html    data/processed/*.txt   brief + sources     eval_scores
+                      Qdrant "earnings"
 
- ingest_node    : ticker -> CIK, find the 8-K for filing_date, download EX-99.1
-                  exhibit (the earnings press release).            -> raw_file_path, cik
- analysis_node  : clean HTML (strip iXBRL + header) -> token-chunk (~230 tok,
-                  50 overlap) -> sentiment + risk + embed -> upsert to Qdrant.
-                                                              -> processed_file_path, chunk_count
- brief_node     : [Phase 6] semantic search -> Claude writes a cited brief.
-                                                              -> brief, retrieved_chunks
- eval_node      : [Phase 7] RAGAS scores the brief.           -> eval_scores
+                    Streamlit app (app.py): shows a brief, its scores,
+                    citation sources, and warnings
 ```
 
-Data flow on disk: `data/raw/*.html` (downloaded exhibit) →
-`data/processed/*.txt` (cleaned text) → Qdrant collection `earnings`
-(384-dim vectors + sentiment/risk/source payload).
+The four steps are LangGraph nodes in a fixed linear graph
+(`src/agents/graph.py`, entry point `run_pipeline`).
 
----
+## How to run
 
-## Tech stack
-
-| Layer | Choice | Why |
-|-------|--------|-----|
-| Orchestration | **LangGraph** | Typed state machine for multi-step agents; explicit nodes/edges make the pipeline inspectable and each step independently testable. |
-| LLMs | **Claude 3.5 Sonnet** (primary), **GPT-4o mini** (fallback) | Sonnet for high-quality structured reasoning over filings; a cheaper fallback for resilience and cost control. |
-| Sentiment | **ProsusAI/finbert** | Tuned on financial text — reads earnings language far better than a general sentiment model. |
-| Risk tagging | **facebook/bart-large-mnli** | Zero-shot classification scores arbitrary risk categories with no custom training. |
-| Embeddings | **sentence-transformers/all-MiniLM-L6-v2** | Compact, fast 384-dim vectors that run locally on Apple Silicon (MPS). |
-| Vector DB | **Qdrant** | Local Docker deploy, cosine search, rich metadata payloads stored alongside vectors. |
-| Tokenization | **tiktoken** | Accurate token counting so chunks stay under the embedder's real token limit. |
-| Evals | **RAGAS + LangSmith** | Faithfulness / relevance / citation-recall scoring + tracing, so quality is measured, not assumed. |
-| Relational DB | **PostgreSQL** *(planned)* | Durable store for briefs and run history. |
-| Task queue | **Celery + Redis** *(planned)* | Background/scheduled ingestion at scale. |
-| API / UI | **FastAPI + React** *(planned)* | Serve and browse briefs. |
-| Tests | **pytest** | Offline, mock-based contract tests across every module. |
-
----
-
-## Running it locally
-
-Prerequisites: **Python 3.9+** (developed on 3.13), **Docker** (for Qdrant), macOS/Linux.
+Requires Python 3.13 (that's what it was developed on), Docker, and macOS or
+Linux.
 
 ```bash
-# 1. Clone and enter the project
-cd signalscout
-
-# 2. Create and activate the virtual environment
+# 1. Virtual environment and dependencies
 python3 -m venv venv
 source venv/bin/activate
-
-# 3. Install dependencies
 pip install -r requirements.txt
 
-# 4. Configure environment variables
-#    Create a .env file (see keys below) and fill in real values.
-#    SEC requires a descriptive User-Agent; the LLM keys are needed for Phase 6.
-
-# 5. Start Qdrant (persists to ./qdrant_storage)
+# 2. Qdrant (local, persists to ./qdrant_storage)
 docker run -d --name signalscout-qdrant \
   -p 6333:6333 \
   -v "$(pwd)/qdrant_storage:/qdrant/storage" \
   qdrant/qdrant
 
-# 6. Run the pipeline
+# 3. .env in the project root (git-ignored; see keys below)
+
+# 4. The app
+streamlit run app.py
+
+# 5. Tests (offline: no Docker, network, models, or API key needed)
+python -m pytest -q
+```
+
+`.env` keys:
+
+```
+SEC_USER_AGENT=SignalScout your-name@example.com   # SEC EDGAR requires a contact User-Agent
+ANTHROPIC_API_KEY=...                               # live briefs only
+BRIEF_MODEL=claude-sonnet-4-6                       # optional; this is the default
+```
+
+The app opens in **fixture mode** and shows `examples/aapl_brief.json`. This
+mode needs no Qdrant, models, or API key. **Live mode** is a sidebar toggle
+that runs the full pipeline. It needs Qdrant running and an
+`ANTHROPIC_API_KEY` with credits, and it is disabled when the key is unset or
+empty. The app only checks that the key is present and never displays it.
+
+To run the pipeline without the app:
+
+```bash
 python -c "from src.agents.graph import run_pipeline; \
-print(run_pipeline('AAPL', '2026-04-30', 'earnings'))"
-
-# 7. Run the tests (offline — no Docker or network needed)
-python -m pytest -v
+print(run_pipeline('AAPL', '2026-04-30', 'earnings')['brief']['headline'])"
 ```
 
-### Required `.env` keys
+## Review
+
+`examples/aapl_brief.json` is a live `claude-sonnet-4-6` run for AAPL's
+2026-04-30 filing. Its claims were checked by hand against the cited excerpts
+before it was saved. Its sources are the retrieved chunks, verbatim from
+`data/processed/`. (`examples/sample_with_warnings.json` is a separate,
+hand-written sample, used to test how the app shows warnings. It is not model
+output.)
+
+Each claim was marked **supported**, **partial**, or **unsupported** against
+its cited excerpts. The results below cover one filing and one run per
+prompt version, scored by the author:
+
+| Prompt version | Supported | Partial | Unsupported | Claims |
+|----------------|----------:|--------:|------------:|-------:|
+| v1             | 8         | 6       | 0           | 14     |
+| v2             | 15        | 1       | 0           | 16     |
+| v3             | 19        | 1       | 0           | 20     |
+
+The rubric was written after seeing v1's failures, so it is not an independent
+measure. These are three single runs on one filing, not a benchmark.
+
+## Limitations
+
+- **Citation resolution rate and coverage measure format, not accuracy.** They
+  check that each `[n]` points to a retrieved excerpt and that each claim
+  cites at least one. They do not check that the excerpt supports the claim.
+- **`summary` and `sentiment_overview` are uncited.** Only key findings and
+  risks carry citations.
+- **Most risks restate the forward-looking-statements boilerplate** in the
+  press release, not risks specific to the quarter.
+- **Interpretive wording is reduced, not eliminated.** A later, unreviewed live
+  run put "driven by" back into the headline. The prompt tells the model not to
+  add causes or characterizations that no excerpt uses. The style lint flags
+  phrases like this in `style_warnings` for review, but it does not remove
+  them.
+- **Faithfulness and relevance (RAGAS) are not built** and show as `n/a`.
+- **PostgreSQL, FastAPI, Celery, and deployment are not built.**
+
+## Project layout
 
 ```
-SEC_USER_AGENT=SignalScout your-name@email.com   # required by SEC EDGAR
-ANTHROPIC_API_KEY=...                             # Phase 6 (Claude)
-OPENAI_API_KEY=...                                # Phase 6 (GPT-4o mini fallback)
-ALPHA_VANTAGE_KEY=...
-LANGSMITH_API_KEY=...                             # Phase 7 (evals/tracing)
-LANGCHAIN_TRACING_V2=false                        # set true once a real LangSmith key exists
-LANGCHAIN_PROJECT=signal-scout
+app.py                  Streamlit viewer
+src/pipeline/           EDGAR client, HTML cleaner, NLP models, chunker, Qdrant
+src/agents/             LangGraph state, nodes, graph, brief generator
+src/evals/              offline citation metrics
+examples/               reviewed brief fixture
+tests/                  pytest suite (offline)
 ```
 
-> All secrets live in `.env` (git-ignored). Nothing is hardcoded.
+## AI assistance
 
----
-
-## What each phase built
-
-| Phase | Scope | Key modules |
-|-------|-------|-------------|
-| **1 — Environment** | venv, folder structure, base deps, project rules | — |
-| **2 — Ingest** | SEC EDGAR client (ticker→CIK, single-chokepoint rate-limited fetch, EX-99.1 exhibit selection with cover fallback) + HTML→text cleaner (iXBRL stripping, header trimming) | `src/pipeline/edgar_client.py`, `text_extractor.py` |
-| **3 — NLP** | FinBERT sentiment, BART zero-shot risk, MiniLM embeddings; MPS device detection; lazy singleton model loading; per-paragraph `process_filing` | `src/pipeline/nlp_processor.py` |
-| **4 — RAG + Qdrant** | tiktoken token-windowed chunker (~230 tok / 50 overlap, sized under MiniLM's 256-token cap) + Qdrant store (create-if-missing, collision-safe point IDs, embed+score+upsert, semantic search) | `src/pipeline/chunker.py`, `vector_store.py` |
-| **5 — Orchestration** | LangGraph `SignalScoutState` (typed, `NotRequired` produced fields), four nodes, compiled linear graph, `run_pipeline` entry point | `src/agents/state.py`, `nodes.py`, `graph.py` |
-| **6 — Brief generation** *(next)* | `brief_node`: retrieve → Claude writes a structured, cited brief | — |
-| **7 — Evaluation** *(next)* | `eval_node`: RAGAS faithfulness / relevance / citation-recall | — |
-
----
-
-## Portfolio value — AI engineering patterns demonstrated
-
-- **Agent orchestration as a typed state machine** — LangGraph with a
-  `TypedDict` state, `NotRequired` fields that appear only after their node
-  runs, and nodes that return partial updates merged into shared state.
-- **Production-grade RAG** — token-aware chunking deliberately matched to the
-  *embedder's* real token limit (not a round number), overlap to preserve
-  cross-boundary context, and a vector store where NLP signals travel in the
-  payload so retrieval can filter and cite without re-running models.
-- **Domain-specific NLP** — finance-tuned FinBERT and zero-shot BART instead of
-  generic models, with results validated on real earnings language.
-- **Hardware-aware inference** — automatic MPS (Apple Silicon GPU) detection
-  with CPU fallback, and lazy singleton model loading to avoid reloading
-  hundreds of MB per call.
-- **Defensive integration with messy real-world data** — SEC rate limiting
-  routed through a single network chokepoint, EX-99.1 exhibit detection by
-  filename (after discovering the API's `type` field is an icon name), iXBRL
-  tag stripping, and document-header trimming.
-- **Resilience & cost strategy** — primary/fallback LLM design (Claude →
-  GPT-4o mini) and idempotent, collision-safe vector IDs.
-- **Evaluation-driven development** — every brief is scored with RAGAS, so
-  output quality is a measurable number, not an assumption.
-- **Test discipline** — 24 fast, fully offline tests that mock external systems
-  (SEC, Qdrant, models, the LLM) and assert behavioral *contracts* (return
-  shapes, key sets, token bounds, overlap), separating contract tests from the
-  live checks that validate real model behavior.
-```
+This project was built with AI assistance (Claude Code). The design decisions,
+the review of the example brief, and the scoring in the results table are the
+author's.
