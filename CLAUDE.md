@@ -204,11 +204,16 @@ evaluates every brief with RAGAS scores.
   each list read with `.get`; always present, showing "No warnings." when
   empty). Claims missing support get an orange "Unsupported" badge.
 - **Source panel:** picking a pill calls `select_source`, which clears the
-  other pills in that section and stores the id under `picked-<section>`;
-  the panel reads it via `picked_source`. Both take an optional `state`
-  mapping (default `st.session_state`) so they can be tested with a dict.
-  The panel's column is made sticky by `PAGE_CSS` (container key
-  `source-panel-<section>`).
+  other pills in that section and stores the citation id under
+  `picked-<section>` and the claim's index under `picked-claim-<section>`
+  (both `None` when unpicked). The panel reads them via `picked_source` and
+  `picked_claim` (which returns `None` for an out-of-range index), shows
+  "**Supporting:** <claim text>" above the excerpt, and puts the excerpt in a
+  fixed-height (320px, `EXCERPT_HEIGHT`) scrollable box. These functions take
+  an optional `state` mapping (default `st.session_state`) so they can be
+  tested with a dict. The panel is sticky: `PAGE_CSS` pins its column
+  (container key `source-panel-<section>`) below the top bar while the
+  claims scroll.
 - **Theme:** `.streamlit/config.toml` sets only `primaryColor` and
   `toolbarMode = "minimal"`; the theme base is unset, so it follows the
   user's light/dark setting.
