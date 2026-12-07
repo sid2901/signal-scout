@@ -141,3 +141,13 @@ tests/                  pytest suite (offline)
 This project was built with AI assistance (Claude Code). The design decisions,
 the review of the example brief, and the scoring in the results table are the
 author's.
+
+### The viewer
+
+The Streamlit app organizes a brief into tabs: **Overview** (summary and
+scores), **Key findings**, **Risks**, **Sentiment**, and **Warnings**.
+In Key findings and Risks, each claim sits in its own card with a row of
+citation pills. Picking a pill shows the cited excerpt in a source panel
+beside the claims, with a "Supporting:" line naming the claim it backs.
+The panel stays in view while you scroll. Scores that aren't built yet
+(faithfulness, relevance) read "Not computed" rather than zero.
